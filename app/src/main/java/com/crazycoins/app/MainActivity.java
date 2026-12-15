@@ -28,7 +28,6 @@ import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.GetCredentialException;
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
-import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException;
 import java.util.concurrent.Executor;
 
 import java.util.HashMap;
@@ -436,8 +435,6 @@ public class MainActivity extends Activity {
                     saveGoogleProfileAndOpenDashboard(user);
                 });
 
-        } catch (GoogleIdTokenParsingException e) {
-            setLoading(false, "Could not read Google account. Please try again.");
         }
     }
 
