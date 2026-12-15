@@ -405,37 +405,34 @@ public class MainActivity extends Activity {
             return;
         }
 
-        try {
-            GoogleIdTokenCredential googleCredential =
-                GoogleIdTokenCredential.createFrom(
-                    ((CustomCredential) credential).getData()
-                );
+        GoogleIdTokenCredential googleCredential =
+            GoogleIdTokenCredential.createFrom(
+                ((CustomCredential) credential).getData()
+            );
 
-            AuthCredential firebaseCredential =
-                GoogleAuthProvider.getCredential(
-                    googleCredential.getIdToken(), null
-                );
+        AuthCredential firebaseCredential =
+            GoogleAuthProvider.getCredential(
+                googleCredential.getIdToken(), null
+            );
 
-            auth.signInWithCredential(firebaseCredential)
-                .addOnCompleteListener(this, task -> {
-                    if (!task.isSuccessful()) {
-                        setLoading(false, "Firebase Google login failed: " +
-                            (task.getException() == null
-                                ? "Unknown error"
-                                : task.getException().getMessage()));
-                        return;
-                    }
+        auth.signInWithCredential(firebaseCredential)
+            .addOnCompleteListener(this, task -> {
+                if (!task.isSuccessful()) {
+                    setLoading(false, "Firebase Google login failed: " +
+                        (task.getException() == null
+                            ? "Unknown error"
+                            : task.getException().getMessage()));
+                    return;
+                }
 
-                    FirebaseUser user = auth.getCurrentUser();
-                    if (user == null) {
-                        setLoading(false, "Google login completed, but user was not found.");
-                        return;
-                    }
+                FirebaseUser user = auth.getCurrentUser();
+                if (user == null) {
+                    setLoading(false, "Google login completed, but user was not found.");
+                    return;
+                }
 
-                    saveGoogleProfileAndOpenDashboard(user);
-                });
-
-        }
+                saveGoogleProfileAndOpenDashboard(user);
+            });
     }
 
     private void saveGoogleProfileAndOpenDashboard(FirebaseUser user) {
