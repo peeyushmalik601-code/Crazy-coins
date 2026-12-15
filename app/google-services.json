@@ -12,7 +12,20 @@
           "package_name": "com.crazycoins.app"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "835223757429-nob8d38aa6403imdui759o7oiis2g31b.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.crazycoins.app",
+            "certificate_hash": "b2aea95c8ae6b2dda9e5a5dc39d284ed149b5c83"
+          }
+        },
+        {
+          "client_id": "835223757429-vvf6ft40k2jjq96t9npratiteq2dp0ur.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyCXfiWqd2nkqutS8g90AzJjUj3tFmFyQHU"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "835223757429-vvf6ft40k2jjq96t9npratiteq2dp0ur.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

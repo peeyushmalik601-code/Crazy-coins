@@ -12,8 +12,24 @@ import android.widget.*;
 
 import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.auth.FirebaseUser;
+import com.google.firebase.auth.AuthCredential;
+import com.google.firebase.auth.GoogleAuthProvider;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FieldValue;
+
+import android.os.CancellationSignal;
+import androidx.core.content.ContextCompat;
+import androidx.credentials.Credential;
+import androidx.credentials.CredentialManager;
+import androidx.credentials.CredentialManagerCallback;
+import androidx.credentials.CustomCredential;
+import androidx.credentials.GetCredentialRequest;
+import androidx.credentials.GetCredentialResponse;
+import androidx.credentials.exceptions.GetCredentialException;
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
+import com.google.android.libraries.identity.googleid.GoogleIdTokenParsingException;
+import java.util.concurrent.Executor;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -22,6 +38,7 @@ public class MainActivity extends Activity {
 
     private FirebaseAuth auth;
     private FirebaseFirestore db;
+    private CredentialManager credentialManager;
 
     private LinearLayout root, content;
     private EditText nameInput, emailInput, passwordInput;
@@ -43,6 +60,7 @@ public class MainActivity extends Activity {
 
         auth = FirebaseAuth.getInstance();
         db = FirebaseFirestore.getInstance();
+        credentialManager = CredentialManager.create(getBaseContext());
 
         FirebaseUser user = auth.getCurrentUser();
 
@@ -170,6 +188,11 @@ public class MainActivity extends Activity {
         });
 
         if (!signupMode) {
+            Button googleButton = button("CONTINUE WITH GOOGLE");
+            googleButton.setTextColor(WHITE);
+            googleButton.setBackground(shape(BG, 12));
+            card.addView(googleButton, buttonParams());
+            googleButton.setOnClickListener(v -> signInWithGoogle());
             TextView forgot = text("Forgot password?", 14, GOLD, true);
             forgot.setGravity(Gravity.CENTER);
             forgot.setPadding(0, dp(18), 0, dp(12));
@@ -336,6 +359,120 @@ public class MainActivity extends Activity {
                 }
 
                 if (user != null) showDashboard(user);
+            });
+    }
+
+    private void signInWithGoogle() {
+        setLoading(true, "Opening Google account chooser...");
+
+        GetGoogleIdOption googleOption =
+            new GetGoogleIdOption.Builder()
+                .setServerClientId(getString(R.string.default_web_client_id))
+                .setFilterByAuthorizedAccounts(false)
+                .build();
+
+        GetCredentialRequest request =
+            new GetCredentialRequest.Builder()
+                .addCredentialOption(googleOption)
+                .build();
+
+        Executor executor = ContextCompat.getMainExecutor(this);
+
+        credentialManager.getCredentialAsync(
+            this,
+            request,
+            new CancellationSignal(),
+            executor,
+            new CredentialManagerCallback<GetCredentialResponse, GetCredentialException>() {
+                @Override
+                public void onResult(GetCredentialResponse result) {
+                    handleGoogleCredential(result.getCredential());
+                }
+
+                @Override
+                public void onError(GetCredentialException e) {
+                    setLoading(false,
+                        "Google sign-in failed: " + e.getMessage());
+                }
+            }
+        );
+    }
+
+    private void handleGoogleCredential(Credential credential) {
+        if (!(credential instanceof CustomCredential) ||
+            !GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
+                .equals(credential.getType())) {
+            setLoading(false, "Google account credential was not returned.");
+            return;
+        }
+
+        try {
+            GoogleIdTokenCredential googleCredential =
+                GoogleIdTokenCredential.createFrom(
+                    ((CustomCredential) credential).getData()
+                );
+
+            AuthCredential firebaseCredential =
+                GoogleAuthProvider.getCredential(
+                    googleCredential.getIdToken(), null
+                );
+
+            auth.signInWithCredential(firebaseCredential)
+                .addOnCompleteListener(this, task -> {
+                    if (!task.isSuccessful()) {
+                        setLoading(false, "Firebase Google login failed: " +
+                            (task.getException() == null
+                                ? "Unknown error"
+                                : task.getException().getMessage()));
+                        return;
+                    }
+
+                    FirebaseUser user = auth.getCurrentUser();
+                    if (user == null) {
+                        setLoading(false, "Google login completed, but user was not found.");
+                        return;
+                    }
+
+                    saveGoogleProfileAndOpenDashboard(user);
+                });
+
+        } catch (GoogleIdTokenParsingException e) {
+            setLoading(false, "Could not read Google account. Please try again.");
+        }
+    }
+
+    private void saveGoogleProfileAndOpenDashboard(FirebaseUser user) {
+        String uid = user.getUid();
+
+        db.collection("users").document(uid).get()
+            .addOnSuccessListener(snapshot -> {
+                if (snapshot.exists()) {
+                    showDashboard(user);
+                    return;
+                }
+
+                String username = user.getDisplayName();
+                if (username == null || username.trim().isEmpty()) {
+                    username = user.getEmail() == null
+                        ? "User"
+                        : user.getEmail().split("@")[0];
+                }
+
+                Map<String, Object> profile = new HashMap<>();
+                profile.put("username", username);
+                profile.put("email", user.getEmail());
+                profile.put("createdAt", FieldValue.serverTimestamp());
+
+                db.collection("users").document(uid).set(profile)
+                    .addOnSuccessListener(v -> showDashboard(user))
+                    .addOnFailureListener(e -> {
+                        setLoading(false,
+                            "Profile save failed: " + e.getMessage());
+                    });
+            })
+            .addOnFailureListener(e -> {
+                setLoading(false,
+                    "Could not load your profile: " + e.getMessage());
             });
     }
 
