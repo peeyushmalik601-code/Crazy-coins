@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "835223757429",
+    "project_id": "crazy-coins-8a7e5",
+    "storage_bucket": "crazy-coins-8a7e5.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:835223757429:android:e266d92cafe44f29fa4e3c",
+        "android_client_info": {
+          "package_name": "com.crazycoins.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCXfiWqd2nkqutS8g90AzJjUj3tFmFyQHU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
