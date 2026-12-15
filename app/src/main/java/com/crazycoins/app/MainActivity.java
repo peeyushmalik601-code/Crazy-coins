@@ -27,6 +27,7 @@ import androidx.credentials.GetCredentialRequest;
 import androidx.credentials.GetCredentialResponse;
 import androidx.credentials.exceptions.GetCredentialException;
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption;
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption;
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import java.util.concurrent.Executor;
 
@@ -186,12 +187,13 @@ public class MainActivity extends Activity {
             else login();
         });
 
+        Button googleButton = button("CONTINUE WITH GOOGLE");
+        googleButton.setTextColor(WHITE);
+        googleButton.setBackground(shape(BG, 12));
+        card.addView(googleButton, buttonParams());
+        googleButton.setOnClickListener(v -> signInWithGoogle());
+
         if (!signupMode) {
-            Button googleButton = button("CONTINUE WITH GOOGLE");
-            googleButton.setTextColor(WHITE);
-            googleButton.setBackground(shape(BG, 12));
-            card.addView(googleButton, buttonParams());
-            googleButton.setOnClickListener(v -> signInWithGoogle());
             TextView forgot = text("Forgot password?", 14, GOLD, true);
             forgot.setGravity(Gravity.CENTER);
             forgot.setPadding(0, dp(18), 0, dp(12));
@@ -364,11 +366,10 @@ public class MainActivity extends Activity {
     private void signInWithGoogle() {
         setLoading(true, "Opening Google account chooser...");
 
-        GetGoogleIdOption googleOption =
-            new GetGoogleIdOption.Builder()
-                .setServerClientId(getString(R.string.default_web_client_id))
-                .setFilterByAuthorizedAccounts(false)
-                .build();
+        GetSignInWithGoogleOption googleOption =
+            new GetSignInWithGoogleOption.Builder(
+                getString(R.string.default_web_client_id)
+            ).build();
 
         GetCredentialRequest request =
             new GetCredentialRequest.Builder()
