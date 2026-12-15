@@ -1,0 +1,4 @@
+
+# Private signing credentials
+signing/
+app/crazycoins-debug.keystore
