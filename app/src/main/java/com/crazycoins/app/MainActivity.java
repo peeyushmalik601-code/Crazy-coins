@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     private EditText nameInput, emailInput, passwordInput;
     private TextView message;
     private boolean signupMode = false;
+    private int selectedTab = 0;
 
     private final int BG = Color.rgb(248, 246, 240);
     private final int CARD = Color.rgb(255, 255, 255);
@@ -120,25 +121,53 @@ public class MainActivity extends Activity {
         LinearLayout nav = new LinearLayout(this);
         nav.setOrientation(LinearLayout.HORIZONTAL);
         nav.setGravity(Gravity.CENTER);
-        nav.setPadding(dp(5), dp(10), dp(5), dp(10));
+        nav.setPadding(dp(6), dp(7), dp(6), dp(7));
         nav.setBackground(premiumGlassBackground());
-        nav.setElevation(dp(8));
+        nav.setElevation(dp(9));
 
-        String[] labels = {"⌂\\nHome", "▤\\nTasks", "◈\\nWallet",
-                           "◷\\nActivity", "●\\nProfile"};
+        String[] icons = {"⌂", "▦", "◈", "◷", "●"};
+        String[] labels = {"Home", "Tasks", "Wallet", "Activity", "Profile"};
 
         for (int i = 0; i < labels.length; i++) {
             final int tab = i;
-            TextView item = text(labels[i], 11,
-                Color.rgb(115, 91, 49), true);
+
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
             item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(3), dp(5), dp(3), dp(5));
+            item.setPadding(dp(2), dp(7), dp(2), dp(7));
+
+            boolean selected = selectedTab == i;
+            item.setBackground(shape(
+                selected ? Color.rgb(255, 239, 204) : Color.TRANSPARENT,
+                15
+            ));
+
+            TextView icon = text(
+                icons[i], 21,
+                selected ? Color.rgb(157, 108, 28)
+                         : Color.rgb(125, 117, 101),
+                true
+            );
+            icon.setGravity(Gravity.CENTER);
+            item.addView(icon);
+
+            TextView label = text(
+                labels[i], 10,
+                selected ? Color.rgb(145, 99, 24)
+                         : Color.rgb(105, 101, 94),
+                selected
+            );
+            label.setGravity(Gravity.CENTER);
+            label.setPadding(0, dp(2), 0, 0);
+            item.addView(label);
 
             LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(0, -2, 1);
+                new LinearLayout.LayoutParams(0, dp(53), 1);
+            params.setMargins(dp(2), 0, dp(2), 0);
             nav.addView(item, params);
 
             item.setOnClickListener(v -> {
+                selectedTab = tab;
                 switch (tab) {
                     case 0:
                         showDashboard(user);
@@ -161,11 +190,12 @@ public class MainActivity extends Activity {
 
         LinearLayout.LayoutParams navParams =
             new LinearLayout.LayoutParams(-1, -2);
-        navParams.topMargin = dp(10);
+        navParams.topMargin = dp(9);
         root.addView(nav, navParams);
     }
 
     private void showTasks(FirebaseUser user) {
+        selectedTab = 1;
         baseScreen();
 
         TextView heading = text("EXPLORE TASKS", 25, WHITE, true);
@@ -305,6 +335,7 @@ public class MainActivity extends Activity {
     }
 
     private void showProfile(FirebaseUser user) {
+        selectedTab = 4;
         baseScreen();
 
         TextView heading = text("MY PROFILE", 25, WHITE, true);
@@ -766,6 +797,7 @@ public class MainActivity extends Activity {
 
 
     private void showDashboard(FirebaseUser user) {
+        selectedTab = 0;
         baseScreen();
 
         boolean admin = "peeyushmalik601@gmail.com".equalsIgnoreCase(
@@ -1042,6 +1074,7 @@ public class MainActivity extends Activity {
     }
 
     private void showMySubmissions(FirebaseUser user) {
+        selectedTab = 3;
         baseScreen();
         TextView heading = text("MY SUBMISSIONS", 23, WHITE, true);
         content.addView(heading);
@@ -1089,6 +1122,7 @@ public class MainActivity extends Activity {
     }
 
     private void showWallet(FirebaseUser user) {
+        selectedTab = 2;
         baseScreen();
         content.addView(text("WALLET HISTORY", 23, WHITE, true));
 
