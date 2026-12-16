@@ -2092,38 +2092,60 @@ public class MainActivity extends Activity {
 
     private void createWithdrawalRequest(FirebaseUser user, int rupees,
                                          long coins, String provider) {
-        db.collection("users").document(user.getUid()).get()
-            .addOnSuccessListener(profile -> {
-                Object value = profile.get("balance");
-                long balance = value instanceof Number
-                    ? ((Number) value).longValue() : 0;
-                if (balance < coins) {
-                    Toast.makeText(this, "Not enough coins.",
-                        Toast.LENGTH_LONG).show();
-                    return;
-                }
+        if (user == null) return;
 
-                Map<String, Object> request = new HashMap<>();
-                request.put("userId", user.getUid());
-                request.put("amount", rupees);
-                request.put("coins", coins);
-                request.put("voucherType", provider);
-                request.put("status", "pending");
-                request.put("createdAt", FieldValue.serverTimestamp());
+        long expectedCoins = rupees * 200L;
+        if ((rupees != 10 && rupees != 20 && rupees != 50)
+                || coins != expectedCoins
+                || (!"Google Play".equals(provider)
+                    && !"Amazon Pay".equals(provider))) {
+            Toast.makeText(this, "Invalid withdrawal request.",
+                Toast.LENGTH_LONG).show();
+            return;
+        }
 
-                db.collection("withdrawals").add(request)
-                    .addOnSuccessListener(ref -> {
-                        Toast.makeText(this, "Withdrawal request sent to admin.",
-                            Toast.LENGTH_LONG).show();
-                        showWithdrawals(user);
-                    })
-                    .addOnFailureListener(e ->
-                        Toast.makeText(this, "Request failed: " + e.getMessage(),
-                            Toast.LENGTH_LONG).show());
-            })
-            .addOnFailureListener(e ->
-                Toast.makeText(this, "Could not check balance: " + e.getMessage(),
-                    Toast.LENGTH_LONG).show());
+        com.google.firebase.firestore.DocumentReference userRef =
+            db.collection("users").document(user.getUid());
+        com.google.firebase.firestore.DocumentReference requestRef =
+            db.collection("withdrawals").document();
+
+        db.runTransaction(transaction -> {
+            com.google.firebase.firestore.DocumentSnapshot profile =
+                transaction.get(userRef);
+
+            if (!profile.exists()) {
+                throw new IllegalStateException("User profile not found.");
+            }
+
+            Object value = profile.get("balance");
+            long balance = value instanceof Number
+                ? ((Number) value).longValue() : 0;
+
+            if (balance < coins) {
+                throw new IllegalStateException("Not enough coins.");
+            }
+
+            Map<String, Object> request = new HashMap<>();
+            request.put("userId", user.getUid());
+            request.put("amount", rupees);
+            request.put("coins", coins);
+            request.put("voucherType", provider);
+            request.put("status", "pending");
+            request.put("createdAt", FieldValue.serverTimestamp());
+
+            transaction.set(requestRef, request);
+            transaction.update(userRef,
+                "balance", balance - coins,
+                "lastWithdrawalId", requestRef.getId());
+
+            return null;
+        }).addOnSuccessListener(result -> {
+            Toast.makeText(this, "Request submitted. Coins deducted.",
+                Toast.LENGTH_LONG).show();
+            showWithdrawals(user);
+        }).addOnFailureListener(e ->
+            Toast.makeText(this, "Request failed: " + e.getMessage(),
+                Toast.LENGTH_LONG).show());
     }
 
     private void showRewards(FirebaseUser user) {
@@ -2251,31 +2273,30 @@ public class MainActivity extends Activity {
         FirebaseUser admin = auth.getCurrentUser();
         if (!isCrazyCoinsAdmin(admin)) return;
 
+        if (code == null || code.trim().isEmpty()) {
+            Toast.makeText(this, "Enter a valid voucher code.",
+                Toast.LENGTH_SHORT).show();
+            return;
+        }
+
         com.google.firebase.firestore.DocumentReference requestRef =
             db.collection("withdrawals").document(withdrawalId);
-        com.google.firebase.firestore.DocumentReference userRef =
-            db.collection("users").document(uid);
         com.google.firebase.firestore.DocumentReference voucherRef =
             db.collection("user_vouchers").document(withdrawalId);
-        com.google.firebase.firestore.DocumentReference ledgerRef =
-            db.collection("transactions").document();
         com.google.firebase.firestore.DocumentReference notificationRef =
             db.collection("notifications").document();
 
         db.runTransaction(transaction -> {
             com.google.firebase.firestore.DocumentSnapshot request =
                 transaction.get(requestRef);
-            com.google.firebase.firestore.DocumentSnapshot profile =
-                transaction.get(userRef);
             com.google.firebase.firestore.DocumentSnapshot existingVoucher =
                 transaction.get(voucherRef);
 
             if (!request.exists()
-                    || !"pending".equals(request.getString("status"))) {
-                throw new IllegalStateException("Request already processed.");
-            }
-            if (!profile.exists() || existingVoucher.exists()) {
-                throw new IllegalStateException("User or voucher record invalid.");
+                    || !"pending".equals(request.getString("status"))
+                    || !uid.equals(request.getString("userId"))
+                    || existingVoucher.exists()) {
+                throw new IllegalStateException("Request already processed or invalid.");
             }
 
             Object coinValue = request.get("coins");
@@ -2284,18 +2305,10 @@ public class MainActivity extends Activity {
                 ? ((Number) coinValue).longValue() : 0;
             long rupees = rupeeValue instanceof Number
                 ? ((Number) rupeeValue).longValue() : 0;
-            long expectedCoins = rupees * 200L;
 
             if ((rupees != 10 && rupees != 20 && rupees != 50)
-                    || coins != expectedCoins) {
+                    || coins != rupees * 200L) {
                 throw new IllegalStateException("Invalid withdrawal amount.");
-            }
-
-            Object balanceValue = profile.get("balance");
-            long balance = balanceValue instanceof Number
-                ? ((Number) balanceValue).longValue() : 0;
-            if (balance < coins) {
-                throw new IllegalStateException("User no longer has enough coins.");
             }
 
             String provider = request.getString("voucherType");
@@ -2304,7 +2317,6 @@ public class MainActivity extends Activity {
                 throw new IllegalStateException("Invalid voucher provider.");
             }
 
-            transaction.update(userRef, "balance", balance - coins);
             transaction.update(requestRef,
                 "status", "delivered",
                 "deliveredAt", FieldValue.serverTimestamp());
@@ -2314,31 +2326,23 @@ public class MainActivity extends Activity {
             voucher.put("withdrawalId", withdrawalId);
             voucher.put("voucherType", provider);
             voucher.put("amount", rupees);
-            voucher.put("code", code);
+            voucher.put("code", code.trim());
             voucher.put("createdAt", FieldValue.serverTimestamp());
             transaction.set(voucherRef, voucher);
-
-            Map<String, Object> ledger = new HashMap<>();
-            ledger.put("userId", uid);
-            ledger.put("type", "voucher_redemption");
-            ledger.put("amount", -coins);
-            ledger.put("description", "Redeemed ₹" + rupees + " " + provider);
-            ledger.put("createdAt", FieldValue.serverTimestamp());
-            transaction.set(ledgerRef, ledger);
 
             Map<String, Object> notification = new HashMap<>();
             notification.put("userId", uid);
             notification.put("type", "voucher_ready");
             notification.put("title", "Your voucher is ready!");
-            notification.put("message", provider + " voucher worth ₹" + rupees
-                + " has been delivered to My Rewards.");
+            notification.put("message", provider + " voucher worth ₹"
+                + rupees + " has been delivered to My Rewards.");
             notification.put("read", false);
             notification.put("createdAt", FieldValue.serverTimestamp());
             transaction.set(notificationRef, notification);
 
             return null;
         }).addOnSuccessListener(result -> {
-            Toast.makeText(this, "Voucher delivered and coins deducted.",
+            Toast.makeText(this, "Voucher delivered successfully.",
                 Toast.LENGTH_LONG).show();
             showAdminReview();
         }).addOnFailureListener(e ->
@@ -2350,20 +2354,60 @@ public class MainActivity extends Activity {
         FirebaseUser admin = auth.getCurrentUser();
         if (!isCrazyCoinsAdmin(admin)) return;
 
-        db.collection("withdrawals").document(withdrawalId)
-            .update("status", "rejected",
-                    "reviewedAt", FieldValue.serverTimestamp())
-            .addOnSuccessListener(v -> {
-                createNotification(uid, "withdrawal_rejected",
-                    "Withdrawal rejected",
-                    "Your withdrawal request was rejected. Your coins were not deducted.");
-                Toast.makeText(this, "Withdrawal rejected.",
-                    Toast.LENGTH_SHORT).show();
-                showAdminReview();
-            })
-            .addOnFailureListener(e ->
-                Toast.makeText(this, "Could not reject: " + e.getMessage(),
-                    Toast.LENGTH_LONG).show());
+        com.google.firebase.firestore.DocumentReference requestRef =
+            db.collection("withdrawals").document(withdrawalId);
+        com.google.firebase.firestore.DocumentReference userRef =
+            db.collection("users").document(uid);
+        com.google.firebase.firestore.DocumentReference notificationRef =
+            db.collection("notifications").document();
+
+        db.runTransaction(transaction -> {
+            com.google.firebase.firestore.DocumentSnapshot request =
+                transaction.get(requestRef);
+            com.google.firebase.firestore.DocumentSnapshot profile =
+                transaction.get(userRef);
+
+            if (!request.exists()
+                    || !"pending".equals(request.getString("status"))
+                    || !uid.equals(request.getString("userId"))
+                    || !profile.exists()) {
+                throw new IllegalStateException("Request already processed or invalid.");
+            }
+
+            Object coinValue = request.get("coins");
+            long coins = coinValue instanceof Number
+                ? ((Number) coinValue).longValue() : 0;
+            Object balanceValue = profile.get("balance");
+            long balance = balanceValue instanceof Number
+                ? ((Number) balanceValue).longValue() : 0;
+
+            if (coins <= 0 || balance < 0
+                    || balance > Long.MAX_VALUE - coins) {
+                throw new IllegalStateException("Invalid refund balance.");
+            }
+
+            transaction.update(userRef, "balance", balance + coins);
+            transaction.update(requestRef,
+                "status", "rejected",
+                "reviewedAt", FieldValue.serverTimestamp());
+
+            Map<String, Object> notification = new HashMap<>();
+            notification.put("userId", uid);
+            notification.put("type", "withdrawal_rejected");
+            notification.put("title", "Withdrawal rejected");
+            notification.put("message", coins + " coins have been refunded.");
+            notification.put("read", false);
+            notification.put("createdAt", FieldValue.serverTimestamp());
+            transaction.set(notificationRef, notification);
+
+            return null;
+        }).addOnSuccessListener(result -> {
+            Toast.makeText(this, "Rejected. Coins refunded.",
+                Toast.LENGTH_LONG).show();
+            showAdminReview();
+        }).addOnFailureListener(e ->
+            Toast.makeText(this, "Could not reject: " + e.getMessage(),
+                Toast.LENGTH_LONG).show());
     }
 
 
