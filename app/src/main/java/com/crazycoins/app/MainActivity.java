@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.*;
 
 import com.google.firebase.auth.FirebaseAuth;
@@ -44,6 +45,11 @@ public class MainActivity extends Activity {
     private EditText nameInput, emailInput, passwordInput;
     private TextView message;
     private boolean signupMode = false;
+    private static final int PICK_SCREENSHOT = 701;
+    private String pendingTaskId;
+    private String pendingTaskTitle;
+    private long pendingReward;
+
     private int selectedTab = 0;
 
     private final int BG = Color.rgb(248, 246, 240);
@@ -290,37 +296,9 @@ public class MainActivity extends Activity {
                     submitParams.topMargin = dp(10);
                     taskCard.addView(submit, submitParams);
 
-                    submit.setOnClickListener(v -> {
-                        EditText proofInput = new EditText(this);
-                        proofInput.setHint(
-                            "Paste proof link or describe completion");
-                        proofInput.setTextColor(WHITE);
-                        proofInput.setHintTextColor(MUTED);
-                        proofInput.setPadding(
-                            dp(12), dp(12), dp(12), dp(12));
-
-                        new android.app.AlertDialog.Builder(this)
-                            .setTitle("Submit task proof")
-                            .setMessage("Enter your proof link or details.")
-                            .setView(proofInput)
-                            .setNegativeButton("CANCEL", null)
-                            .setPositiveButton("SUBMIT", (dialog, which) -> {
-                                String proof = proofInput.getText()
-                                    .toString().trim();
-
-                                if (proof.isEmpty()) {
-                                    Toast.makeText(this,
-                                        "Please enter proof first",
-                                        Toast.LENGTH_SHORT).show();
-                                    return;
-                                }
-
-                                submitProof(user, task.getId(),
-                                    title == null ? "Task" : title,
-                                    reward, proof);
-                            })
-                            .show();
-                    });
+                    submit.setOnClickListener(v ->
+                        chooseScreenshot(task.getId(),
+                            title == null ? "Task" : title, reward));
 
                     LinearLayout.LayoutParams cardParams =
                         new LinearLayout.LayoutParams(-1, -2);
@@ -951,34 +929,9 @@ public class MainActivity extends Activity {
                     proofParams.topMargin = dp(10);
                     taskCard.addView(submitProofButton, proofParams);
 
-                    submitProofButton.setOnClickListener(v -> {
-                        android.widget.EditText proofInput =
-                            new android.widget.EditText(this);
-                        proofInput.setHint("Paste proof link or describe completion");
-                        proofInput.setTextColor(Color.rgb(41, 41, 41));
-                        proofInput.setHintTextColor(MUTED);
-                        proofInput.setPadding(dp(12), dp(12), dp(12), dp(12));
-
-                        new android.app.AlertDialog.Builder(this)
-                            .setTitle("Submit task proof")
-                            .setMessage("Enter your proof link or details.")
-                            .setView(proofInput)
-                            .setNegativeButton("CANCEL", null)
-                            .setPositiveButton("SUBMIT", (dialog, which) -> {
-                                String proof = proofInput.getText()
-                                    .toString().trim();
-                                if (proof.isEmpty()) {
-                                    android.widget.Toast.makeText(this,
-                                        "Please enter proof first",
-                                        android.widget.Toast.LENGTH_SHORT).show();
-                                    return;
-                                }
-                                submitProof(user, task.getId(),
-                                    title == null ? "Task" : title,
-                                    reward, proof);
-                            })
-                            .show();
-                    });
+                    submitProofButton.setOnClickListener(v ->
+                        chooseScreenshot(task.getId(),
+                            title == null ? "Task" : title, reward));
 
                     LinearLayout.LayoutParams tp =
                         new LinearLayout.LayoutParams(-1, -2);
@@ -1049,8 +1002,56 @@ public class MainActivity extends Activity {
         return d;
     }
 
+
+    private void chooseScreenshot(String taskId, String taskTitle, long reward) {
+        pendingTaskId = taskId;
+        pendingTaskTitle = taskTitle;
+        pendingReward = reward;
+
+        android.content.Intent intent = new android.content.Intent(
+            android.content.Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(android.content.Intent.CATEGORY_OPENABLE);
+        intent.setType("image/*");
+        startActivityForResult(intent, PICK_SCREENSHOT);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode,
+                                    android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+
+        if (requestCode != PICK_SCREENSHOT || resultCode != RESULT_OK
+                || data == null || data.getData() == null) return;
+
+        FirebaseUser user = auth.getCurrentUser();
+        if (user == null || pendingTaskId == null) return;
+
+        Toast.makeText(this, "Uploading screenshot...",
+            Toast.LENGTH_LONG).show();
+
+        ScreenshotStorage.upload(this, user, data.getData(),
+            new ScreenshotStorage.UploadCallback() {
+                @Override
+                public void onSuccess(String path) {
+                    submitProof(user, pendingTaskId, pendingTaskTitle,
+                        pendingReward, "Screenshot proof", path);
+                    pendingTaskId = null;
+                    pendingTaskTitle = null;
+                    pendingReward = 0;
+                }
+
+                @Override
+                public void onError(String error) {
+                    Toast.makeText(MainActivity.this,
+                        "Upload failed: " + error,
+                        Toast.LENGTH_LONG).show();
+                }
+            });
+    }
+
     private void submitProof(FirebaseUser user, String taskId,
-                             String taskTitle, long reward, String proof) {
+            String taskTitle, long reward, String proof, String screenshotPath) {
+
         Map<String, Object> data = new HashMap<>();
         data.put("userId", user.getUid());
         data.put("username", user.getDisplayName() == null
@@ -1059,18 +1060,48 @@ public class MainActivity extends Activity {
         data.put("taskTitle", taskTitle);
         data.put("reward", reward);
         data.put("proof", proof);
+        data.put("screenshotPath", screenshotPath);
         data.put("status", "pending");
         data.put("createdAt", FieldValue.serverTimestamp());
 
         db.collection("submissions").add(data)
-            .addOnSuccessListener(ref ->
-                android.widget.Toast.makeText(this,
-                    "Proof submitted for admin review!",
-                    android.widget.Toast.LENGTH_LONG).show())
-            .addOnFailureListener(e ->
-                android.widget.Toast.makeText(this,
-                    "Submission failed: " + e.getMessage(),
-                    android.widget.Toast.LENGTH_LONG).show());
+            .addOnSuccessListener(ref -> Toast.makeText(this,
+                "Screenshot submitted for admin review!",
+                Toast.LENGTH_LONG).show())
+            .addOnFailureListener(e -> Toast.makeText(this,
+                "Submission failed: " + e.getMessage(),
+                Toast.LENGTH_LONG).show());
+    }
+
+    private void addAdminScreenshotPreview(LinearLayout card,
+            FirebaseUser admin, String path) {
+
+        ImageView preview = new ImageView(this);
+        preview.setAdjustViewBounds(true);
+        preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+
+        LinearLayout.LayoutParams params =
+            new LinearLayout.LayoutParams(-1, dp(190));
+        params.topMargin = dp(10);
+        card.addView(preview, params);
+
+        ScreenshotStorage.download(this, admin, path,
+            new ScreenshotStorage.DownloadCallback() {
+                @Override
+                public void onSuccess(byte[] image) {
+                    android.graphics.Bitmap bitmap =
+                        android.graphics.BitmapFactory.decodeByteArray(
+                            image, 0, image.length);
+                    if (bitmap != null) preview.setImageBitmap(bitmap);
+                }
+
+                @Override
+                public void onError(String error) {
+                    preview.setVisibility(View.GONE);
+                    card.addView(text("Screenshot preview unavailable",
+                        13, MUTED, false));
+                }
+            });
     }
 
     private void showMySubmissions(FirebaseUser user) {
@@ -1215,6 +1246,12 @@ public class MainActivity extends Activity {
                     card.addView(text(
                         "Proof: " + doc.getString("proof"),
                         13, MUTED, false));
+
+                    String screenshotPath = doc.getString("screenshotPath");
+                    if (screenshotPath != null && !screenshotPath.isEmpty()) {
+                        addAdminScreenshotPreview(card, current, screenshotPath);
+                    }
+
 
                     Object rv = doc.get("reward");
                     long reward = rv instanceof Number
