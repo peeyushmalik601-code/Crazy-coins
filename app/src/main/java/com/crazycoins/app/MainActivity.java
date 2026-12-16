@@ -490,49 +490,178 @@ public class MainActivity extends Activity {
         if (message != null) message.setText(msg);
     }
 
+
+
     private void showDashboard(FirebaseUser user) {
         baseScreen();
 
-        TextView title = text("CRAZY COINS", 27, GOLD, true);
-        title.setGravity(Gravity.CENTER);
-        title.setPadding(0, dp(35), 0, dp(25));
-        content.addView(title);
-
-        TextView welcome = text(
-            "Welcome, " + user.getDisplayName(),
-            21, WHITE, true
-        );
-        welcome.setGravity(Gravity.CENTER);
-        content.addView(welcome);
-
-        TextView email = text(user.getEmail(), 14, MUTED, false);
-        email.setGravity(Gravity.CENTER);
-        email.setPadding(0, dp(12), 0, dp(25));
-        content.addView(email);
-
         boolean admin = "peeyushmalik601@gmail.com".equalsIgnoreCase(
             user.getEmail()
-        );
+        ) && user.isEmailVerified();
 
-        TextView role = text(
-            admin ? "ADMIN ACCOUNT" : "USER ACCOUNT",
-            14, admin ? GOLD : WHITE, true
-        );
-        role.setGravity(Gravity.CENTER);
-        role.setBackground(shape(CARD, 14));
-        role.setPadding(dp(22), dp(18), dp(22), dp(18));
-        content.addView(role, new LinearLayout.LayoutParams(-1, -2));
+        String username = user.getDisplayName();
+        if (username == null || username.trim().isEmpty()) {
+            username = user.getEmail() != null
+                ? user.getEmail().split("@")[0] : "User";
+        }
 
-        TextView info = text(
-            "Your account is connected to Firebase.",
-            14, MUTED, false
-        );
-        info.setGravity(Gravity.CENTER);
-        info.setPadding(0, dp(25), 0, dp(25));
-        content.addView(info);
+        TextView brand = text("CRAZY COINS", 25,
+            Color.rgb(41, 41, 41), true);
+        brand.setGravity(Gravity.CENTER);
+        brand.setPadding(0, dp(18), 0, dp(8));
+        content.addView(brand);
+
+        TextView welcome = text("Welcome, " + username,
+            19, Color.rgb(41, 41, 41), true);
+        welcome.setPadding(dp(4), dp(15), 0, dp(12));
+        content.addView(welcome);
+
+        TextView email = text(user.getEmail(), 13, MUTED, false);
+        content.addView(email);
+
+        LinearLayout balanceCard = new LinearLayout(this);
+        balanceCard.setOrientation(LinearLayout.VERTICAL);
+        balanceCard.setPadding(dp(22), dp(22), dp(22), dp(22));
+        balanceCard.setBackground(shape(GOLD, 22));
+
+        TextView balanceLabel = text("YOUR COIN BALANCE", 13,
+            Color.rgb(75, 60, 35), true);
+        balanceCard.addView(balanceLabel);
+
+        TextView balance = text("Loading...", 36,
+            Color.rgb(41, 41, 41), true);
+        balance.setPadding(0, dp(8), 0, dp(5));
+        balanceCard.addView(balance);
+
+        TextView balanceInfo = text("Earn coins by completing tasks",
+            13, Color.rgb(75, 60, 35), false);
+        balanceCard.addView(balanceInfo);
+
+        LinearLayout.LayoutParams cardParams =
+            new LinearLayout.LayoutParams(-1, -2);
+        cardParams.topMargin = dp(22);
+        cardParams.bottomMargin = dp(20);
+        content.addView(balanceCard, cardParams);
+
+        db.collection("users").document(user.getUid()).get()
+            .addOnSuccessListener(doc -> {
+                Object value = doc.get("balance");
+                long coins = value instanceof Number
+                    ? ((Number) value).longValue() : 0;
+                balance.setText(String.format("%,d", coins));
+            })
+            .addOnFailureListener(e -> balance.setText("0"));
+
+        TextView taskHeading = text("Explore Tasks", 21,
+            Color.rgb(41, 41, 41), true);
+        taskHeading.setPadding(0, dp(12), 0, dp(12));
+        content.addView(taskHeading);
+
+        TextView taskInfo = text(
+            "Complete tasks and submit your proof to earn coins.",
+            13, MUTED, false);
+        content.addView(taskInfo);
+
+        TextView loading = text("Loading available tasks...",
+            14, MUTED, false);
+        loading.setPadding(0, dp(18), 0, dp(18));
+        content.addView(loading);
+
+        db.collection("tasks")
+            .whereEqualTo("active", true)
+            .get()
+            .addOnSuccessListener(snapshot -> {
+                content.removeView(loading);
+
+                if (snapshot.isEmpty()) {
+                    TextView empty = text(
+                        "No active tasks right now. Please check again later.",
+                        14, MUTED, false);
+                    empty.setPadding(0, dp(20), 0, dp(20));
+                    content.addView(empty);
+                    return;
+                }
+
+                for (com.google.firebase.firestore.DocumentSnapshot task
+                        : snapshot.getDocuments()) {
+
+                    String title = task.getString("title");
+                    String description = task.getString("description");
+                    String url = task.getString("url");
+                    Object rewardValue = task.get("reward");
+
+                    long reward = rewardValue instanceof Number
+                        ? ((Number) rewardValue).longValue() : 0;
+
+                    LinearLayout taskCard = new LinearLayout(this);
+                    taskCard.setOrientation(LinearLayout.VERTICAL);
+                    taskCard.setPadding(
+                        dp(18), dp(17), dp(18), dp(17));
+                    taskCard.setBackground(shape(CARD, 18));
+
+                    TextView taskTitle = text(
+                        title == null ? "Untitled task" : title,
+                        17, Color.rgb(41, 41, 41), true);
+                    taskCard.addView(taskTitle);
+
+                    TextView taskDescription = text(
+                        description == null ? "Complete this task."
+                            : description,
+                        13, MUTED, false);
+                    taskDescription.setPadding(0, dp(8), 0, dp(12));
+                    taskCard.addView(taskDescription);
+
+                    TextView rewardText = text(
+                        "+" + reward + " COINS",
+                        15, Color.rgb(160, 112, 30), true);
+                    taskCard.addView(rewardText);
+
+                    if (url != null && !url.trim().isEmpty()) {
+                        Button open = button("OPEN TASK");
+                        LinearLayout.LayoutParams bp = buttonParams();
+                        bp.topMargin = dp(12);
+                        taskCard.addView(open, bp);
+
+                        open.setOnClickListener(v -> {
+                            try {
+                                android.content.Intent intent =
+                                    new android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(url));
+                                startActivity(intent);
+                            } catch (Exception ex) {
+                                android.widget.Toast.makeText(
+                                    this, "Unable to open task link",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show();
+                            }
+                        });
+                    }
+
+                    LinearLayout.LayoutParams tp =
+                        new LinearLayout.LayoutParams(-1, -2);
+                    tp.bottomMargin = dp(13);
+                    content.addView(taskCard, tp);
+                }
+            })
+            .addOnFailureListener(e -> {
+                loading.setText("Could not load tasks. Check connection.");
+            });
+
+        if (admin) {
+            TextView adminLabel = text(
+                "ADMIN ACCOUNT", 14,
+                Color.rgb(160, 112, 30), true);
+            adminLabel.setGravity(Gravity.CENTER);
+            adminLabel.setPadding(0, dp(20), 0, dp(10));
+            content.addView(adminLabel);
+        }
 
         Button logout = button("LOG OUT");
-        content.addView(logout, buttonParams());
+        LinearLayout.LayoutParams logoutParams = buttonParams();
+        logoutParams.topMargin = dp(25);
+        logoutParams.bottomMargin = dp(25);
+        content.addView(logout, logoutParams);
 
         logout.setOnClickListener(v -> {
             auth.signOut();
@@ -540,4 +669,5 @@ public class MainActivity extends Activity {
             showAuth();
         });
     }
+
 }
