@@ -45,11 +45,11 @@ public class MainActivity extends Activity {
     private TextView message;
     private boolean signupMode = false;
 
-    private final int BG = Color.rgb(12, 18, 36);
-    private final int CARD = Color.rgb(25, 35, 59);
-    private final int GOLD = Color.rgb(245, 184, 65);
-    private final int WHITE = Color.WHITE;
-    private final int MUTED = Color.rgb(170, 183, 205);
+    private final int BG = Color.rgb(248, 246, 240);
+    private final int CARD = Color.rgb(255, 255, 255);
+    private final int GOLD = Color.rgb(214, 168, 79);
+    private final int WHITE = Color.rgb(41, 41, 41);
+    private final int MUTED = Color.rgb(119, 119, 119);
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -255,7 +255,7 @@ public class MainActivity extends Activity {
     private Button button(String label) {
         Button b = new Button(this);
         b.setText(label);
-        b.setTextColor(BG);
+        b.setTextColor(Color.rgb(41, 41, 41));
         b.setTextSize(14);
         b.setTypeface(null, Typeface.BOLD);
         b.setAllCaps(false);
