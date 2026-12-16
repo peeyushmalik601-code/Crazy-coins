@@ -1052,25 +1052,69 @@ public class MainActivity extends Activity {
     private void submitProof(FirebaseUser user, String taskId,
             String taskTitle, long reward, String proof, String screenshotPath) {
 
-        Map<String, Object> data = new HashMap<>();
-        data.put("userId", user.getUid());
-        data.put("username", user.getDisplayName() == null
-            ? user.getEmail() : user.getDisplayName());
-        data.put("taskId", taskId);
-        data.put("taskTitle", taskTitle);
-        data.put("reward", reward);
-        data.put("proof", proof);
-        data.put("screenshotPath", screenshotPath);
-        data.put("status", "pending");
-        data.put("createdAt", FieldValue.serverTimestamp());
+        db.collection("submissions")
+            .whereEqualTo("userId", user.getUid())
+            .get()
+            .addOnSuccessListener(snapshot -> {
 
-        db.collection("submissions").add(data)
-            .addOnSuccessListener(ref -> Toast.makeText(this,
-                "Screenshot submitted for admin review!",
-                Toast.LENGTH_LONG).show())
-            .addOnFailureListener(e -> Toast.makeText(this,
-                "Submission failed: " + e.getMessage(),
-                Toast.LENGTH_LONG).show());
+                DocumentSnapshot rejectedSubmission = null;
+
+                for (DocumentSnapshot doc : snapshot.getDocuments()) {
+                    if (!taskId.equals(doc.getString("taskId"))) continue;
+
+                    String status = doc.getString("status");
+
+                    if ("pending".equalsIgnoreCase(status)
+                            || "approved".equalsIgnoreCase(status)) {
+                        Toast.makeText(this,
+                            "You have already submitted this task!",
+                            Toast.LENGTH_LONG).show();
+                        return;
+                    }
+
+                    if ("rejected".equalsIgnoreCase(status)) {
+                        rejectedSubmission = doc;
+                    }
+                }
+
+                Map<String, Object> data = new HashMap<>();
+                data.put("userId", user.getUid());
+                data.put("username", user.getDisplayName() == null
+                    ? user.getEmail() : user.getDisplayName());
+                data.put("taskId", taskId);
+                data.put("taskTitle", taskTitle);
+                data.put("reward", reward);
+                data.put("proof", proof);
+                data.put("screenshotPath", screenshotPath);
+                data.put("status", "pending");
+                data.put("createdAt", FieldValue.serverTimestamp());
+
+                if (rejectedSubmission != null) {
+                    rejectedSubmission.getReference().update(data)
+                        .addOnSuccessListener(unused ->
+                            Toast.makeText(this,
+                                "Rejected task resubmitted!",
+                                Toast.LENGTH_LONG).show())
+                        .addOnFailureListener(e ->
+                            Toast.makeText(this,
+                                "Retry failed: " + e.getMessage(),
+                                Toast.LENGTH_LONG).show());
+                } else {
+                    db.collection("submissions").document(user.getUid() + "_" + taskId).set(data)
+                        .addOnSuccessListener(ref ->
+                            Toast.makeText(this,
+                                "Screenshot submitted for admin review!",
+                                Toast.LENGTH_LONG).show())
+                        .addOnFailureListener(e ->
+                            Toast.makeText(this,
+                                "Submission failed: " + e.getMessage(),
+                                Toast.LENGTH_LONG).show());
+                }
+            })
+            .addOnFailureListener(e ->
+                Toast.makeText(this,
+                    "Could not check previous submissions: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show());
     }
 
     private void addAdminScreenshotPreview(LinearLayout card,
