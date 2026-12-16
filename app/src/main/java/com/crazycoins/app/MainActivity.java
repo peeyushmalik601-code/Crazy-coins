@@ -108,7 +108,280 @@ public class MainActivity extends Activity {
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
+        FirebaseUser navUser = auth == null ? null : auth.getCurrentUser();
+        if (navUser != null && navUser.isEmailVerified()) {
+            addBottomNav(navUser);
+        }
+
         setContentView(root);
+    }
+
+    private void addBottomNav(FirebaseUser user) {
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER);
+        nav.setPadding(dp(5), dp(10), dp(5), dp(10));
+        nav.setBackground(premiumGlassBackground());
+        nav.setElevation(dp(8));
+
+        String[] labels = {"⌂\\nHome", "▤\\nTasks", "◈\\nWallet",
+                           "◷\\nActivity", "●\\nProfile"};
+
+        for (int i = 0; i < labels.length; i++) {
+            final int tab = i;
+            TextView item = text(labels[i], 11,
+                Color.rgb(115, 91, 49), true);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(3), dp(5), dp(3), dp(5));
+
+            LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(0, -2, 1);
+            nav.addView(item, params);
+
+            item.setOnClickListener(v -> {
+                switch (tab) {
+                    case 0:
+                        showDashboard(user);
+                        break;
+                    case 1:
+                        showTasks(user);
+                        break;
+                    case 2:
+                        showWallet(user);
+                        break;
+                    case 3:
+                        showMySubmissions(user);
+                        break;
+                    case 4:
+                        showProfile(user);
+                        break;
+                }
+            });
+        }
+
+        LinearLayout.LayoutParams navParams =
+            new LinearLayout.LayoutParams(-1, -2);
+        navParams.topMargin = dp(10);
+        root.addView(nav, navParams);
+    }
+
+    private void showTasks(FirebaseUser user) {
+        baseScreen();
+
+        TextView heading = text("EXPLORE TASKS", 25, WHITE, true);
+        heading.setPadding(0, dp(18), 0, dp(10));
+        content.addView(heading);
+
+        TextView subtitle = text(
+            "Complete tasks and submit proof to earn coins.",
+            14, MUTED, false);
+        subtitle.setPadding(0, 0, 0, dp(22));
+        content.addView(subtitle);
+
+        TextView loading = text("Loading available tasks...",
+            14, MUTED, false);
+        loading.setPadding(0, dp(20), 0, dp(20));
+        content.addView(loading);
+
+        db.collection("tasks")
+            .whereEqualTo("active", true)
+            .get()
+            .addOnSuccessListener(snapshot -> {
+                content.removeView(loading);
+
+                if (snapshot.isEmpty()) {
+                    TextView empty = text(
+                        "No active tasks available right now.",
+                        15, MUTED, false);
+                    empty.setPadding(0, dp(25), 0, dp(25));
+                    content.addView(empty);
+                    return;
+                }
+
+                for (com.google.firebase.firestore.DocumentSnapshot task
+                        : snapshot.getDocuments()) {
+
+                    String title = task.getString("title");
+                    String description = task.getString("description");
+                    String url = task.getString("url");
+
+                    Object rewardValue = task.get("reward");
+                    long reward = rewardValue instanceof Number
+                        ? ((Number) rewardValue).longValue() : 0;
+
+                    LinearLayout taskCard = new LinearLayout(this);
+                    taskCard.setOrientation(LinearLayout.VERTICAL);
+                    taskCard.setPadding(
+                        dp(18), dp(18), dp(18), dp(18));
+                    taskCard.setBackground(premiumGlassBackground());
+                    taskCard.setElevation(dp(4));
+
+                    TextView taskTitle = text(
+                        title == null ? "Untitled task" : title,
+                        18, WHITE, true);
+                    taskCard.addView(taskTitle);
+
+                    TextView taskDescription = text(
+                        description == null
+                            ? "Complete this task and submit proof."
+                            : description,
+                        13, MUTED, false);
+                    taskDescription.setPadding(0, dp(9), 0, dp(12));
+                    taskCard.addView(taskDescription);
+
+                    TextView rewardText = text(
+                        "+" + reward + " COINS",
+                        16, Color.rgb(160, 112, 30), true);
+                    taskCard.addView(rewardText);
+
+                    if (url != null && !url.trim().isEmpty()) {
+                        Button open = button("OPEN TASK");
+                        LinearLayout.LayoutParams openParams = buttonParams();
+                        openParams.topMargin = dp(14);
+                        taskCard.addView(open, openParams);
+
+                        open.setOnClickListener(v -> {
+                            try {
+                                android.content.Intent intent =
+                                    new android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(url));
+                                startActivity(intent);
+                            } catch (Exception ex) {
+                                Toast.makeText(this,
+                                    "Unable to open task link",
+                                    Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
+
+                    Button submit = button("SUBMIT PROOF");
+                    LinearLayout.LayoutParams submitParams = buttonParams();
+                    submitParams.topMargin = dp(10);
+                    taskCard.addView(submit, submitParams);
+
+                    submit.setOnClickListener(v -> {
+                        EditText proofInput = new EditText(this);
+                        proofInput.setHint(
+                            "Paste proof link or describe completion");
+                        proofInput.setTextColor(WHITE);
+                        proofInput.setHintTextColor(MUTED);
+                        proofInput.setPadding(
+                            dp(12), dp(12), dp(12), dp(12));
+
+                        new android.app.AlertDialog.Builder(this)
+                            .setTitle("Submit task proof")
+                            .setMessage("Enter your proof link or details.")
+                            .setView(proofInput)
+                            .setNegativeButton("CANCEL", null)
+                            .setPositiveButton("SUBMIT", (dialog, which) -> {
+                                String proof = proofInput.getText()
+                                    .toString().trim();
+
+                                if (proof.isEmpty()) {
+                                    Toast.makeText(this,
+                                        "Please enter proof first",
+                                        Toast.LENGTH_SHORT).show();
+                                    return;
+                                }
+
+                                submitProof(user, task.getId(),
+                                    title == null ? "Task" : title,
+                                    reward, proof);
+                            })
+                            .show();
+                    });
+
+                    LinearLayout.LayoutParams cardParams =
+                        new LinearLayout.LayoutParams(-1, -2);
+                    cardParams.bottomMargin = dp(15);
+                    content.addView(taskCard, cardParams);
+                }
+            })
+            .addOnFailureListener(e -> {
+                loading.setText(
+                    "Could not load tasks. Check your connection.");
+            });
+    }
+
+    private void showProfile(FirebaseUser user) {
+        baseScreen();
+
+        TextView heading = text("MY PROFILE", 25, WHITE, true);
+        heading.setGravity(Gravity.CENTER);
+        heading.setPadding(0, dp(25), 0, dp(25));
+        content.addView(heading);
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(22), dp(24), dp(22), dp(24));
+        card.setBackground(premiumGlassBackground());
+        card.setElevation(dp(5));
+
+        TextView avatar = text("CC", 34, Color.WHITE, true);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setBackground(premiumGoldBackground());
+        LinearLayout.LayoutParams avatarParams =
+            new LinearLayout.LayoutParams(dp(82), dp(82));
+        avatarParams.gravity = Gravity.CENTER;
+        avatarParams.bottomMargin = dp(20);
+        card.addView(avatar, avatarParams);
+
+        String username = user.getDisplayName();
+        if (username == null || username.trim().isEmpty()) {
+            username = user.getEmail() == null ? "User"
+                : user.getEmail().split("@")[0];
+        }
+
+        TextView name = text(username, 22, WHITE, true);
+        name.setGravity(Gravity.CENTER);
+        card.addView(name);
+
+        TextView email = text(user.getEmail() == null ? "" : user.getEmail(),
+            14, MUTED, false);
+        email.setGravity(Gravity.CENTER);
+        email.setPadding(0, dp(8), 0, dp(18));
+        card.addView(email);
+
+        TextView verified = text("✓  Email verified", 14,
+            Color.rgb(45, 140, 90), true);
+        verified.setGravity(Gravity.CENTER);
+        card.addView(verified);
+
+        boolean admin = "peeyushmalik601@gmail.com".equalsIgnoreCase(
+            user.getEmail()) && user.isEmailVerified();
+
+        if (admin) {
+            TextView adminBadge = text("★  ADMIN ACCOUNT", 14,
+                Color.rgb(160, 112, 30), true);
+            adminBadge.setGravity(Gravity.CENTER);
+            adminBadge.setPadding(0, dp(18), 0, 0);
+            card.addView(adminBadge);
+        }
+
+        content.addView(card, new LinearLayout.LayoutParams(-1, -2));
+
+        Button submissions = button("MY SUBMISSIONS");
+        LinearLayout.LayoutParams bp = buttonParams();
+        bp.topMargin = dp(22);
+        content.addView(submissions, bp);
+        submissions.setOnClickListener(v -> showMySubmissions(user));
+
+        if (admin) {
+            Button review = button("ADMIN REVIEW");
+            content.addView(review, buttonParams());
+            review.setOnClickListener(v -> showAdminReview());
+        }
+
+        Button logout = button("LOG OUT");
+        LinearLayout.LayoutParams lp = buttonParams();
+        lp.topMargin = dp(15);
+        content.addView(logout, lp);
+        logout.setOnClickListener(v -> {
+            auth.signOut();
+            signupMode = false;
+            showAuth();
+        });
     }
 
     private void showAuth() {
