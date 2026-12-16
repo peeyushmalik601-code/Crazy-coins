@@ -1057,9 +1057,9 @@ public class MainActivity extends Activity {
             .get()
             .addOnSuccessListener(snapshot -> {
 
-                DocumentSnapshot rejectedSubmission = null;
+                com.google.firebase.firestore.DocumentSnapshot rejectedSubmission = null;
 
-                for (DocumentSnapshot doc : snapshot.getDocuments()) {
+                for (com.google.firebase.firestore.DocumentSnapshot doc : snapshot.getDocuments()) {
                     if (!taskId.equals(doc.getString("taskId"))) continue;
 
                     String status = doc.getString("status");
@@ -1077,6 +1077,8 @@ public class MainActivity extends Activity {
                     }
                 }
 
+                final com.google.firebase.firestore.DocumentSnapshot retrySubmission = rejectedSubmission;
+
                 Map<String, Object> data = new HashMap<>();
                 data.put("userId", user.getUid());
                 data.put("username", user.getDisplayName() == null
@@ -1089,8 +1091,8 @@ public class MainActivity extends Activity {
                 data.put("status", "pending");
                 data.put("createdAt", FieldValue.serverTimestamp());
 
-                if (rejectedSubmission != null) {
-                    rejectedSubmission.getReference().update(data)
+                if (retrySubmission != null) {
+                    retrySubmission.getReference().update(data)
                         .addOnSuccessListener(unused ->
                             Toast.makeText(this,
                                 "Rejected task resubmitted!",
