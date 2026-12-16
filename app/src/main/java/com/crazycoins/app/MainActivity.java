@@ -522,7 +522,8 @@ public class MainActivity extends Activity {
         LinearLayout balanceCard = new LinearLayout(this);
         balanceCard.setOrientation(LinearLayout.VERTICAL);
         balanceCard.setPadding(dp(22), dp(22), dp(22), dp(22));
-        balanceCard.setBackground(shape(GOLD, 22));
+        balanceCard.setBackground(premiumGoldBackground());
+        balanceCard.setElevation(dp(7));
 
         TextView balanceLabel = text("YOUR COIN BALANCE", 13,
             Color.rgb(75, 60, 35), true);
@@ -597,7 +598,8 @@ public class MainActivity extends Activity {
                     taskCard.setOrientation(LinearLayout.VERTICAL);
                     taskCard.setPadding(
                         dp(18), dp(17), dp(18), dp(17));
-                    taskCard.setBackground(shape(CARD, 18));
+                    taskCard.setBackground(premiumGlassBackground());
+                    taskCard.setElevation(dp(4));
 
                     TextView taskTitle = text(
                         title == null ? "Untitled task" : title,
@@ -720,6 +722,27 @@ public class MainActivity extends Activity {
         });
     }
 
+
+
+    private android.graphics.drawable.GradientDrawable premiumGoldBackground() {
+        android.graphics.drawable.GradientDrawable d =
+            new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                new int[] { Color.rgb(255,232,170), Color.rgb(245,207,115), Color.rgb(220,174,76) });
+        d.setCornerRadius(dp(24));
+        d.setStroke(dp(1), Color.rgb(255,246,218));
+        return d;
+    }
+
+    private android.graphics.drawable.GradientDrawable premiumGlassBackground() {
+        android.graphics.drawable.GradientDrawable d =
+            new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                new int[] { Color.WHITE, Color.rgb(255,250,237) });
+        d.setCornerRadius(dp(21));
+        d.setStroke(dp(1), Color.rgb(238,216,174));
+        return d;
+    }
 
     private void submitProof(FirebaseUser user, String taskId,
                              String taskTitle, long reward, String proof) {
