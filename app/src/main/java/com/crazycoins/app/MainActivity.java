@@ -204,7 +204,7 @@ public class MainActivity extends Activity {
         selectedTab = 1;
         baseScreen();
 
-        TextView heading = text("EXPLORE TASKS", 25, WHITE, true);
+        TextView heading = text("EXPLORE TASKS", 27, Color.rgb(35,43,57), true);
         heading.setPadding(0, dp(18), 0, dp(10));
         content.addView(heading);
 
@@ -254,7 +254,7 @@ public class MainActivity extends Activity {
 
                     TextView taskTitle = text(
                         title == null ? "Untitled task" : title,
-                        18, WHITE, true);
+                        19, Color.rgb(35,43,57), true);
                     taskCard.addView(taskTitle);
 
                     TextView taskDescription = text(
@@ -367,6 +367,19 @@ public class MainActivity extends Activity {
                 statusLabel.setText("Status unavailable. Check connection."));
     }
 
+    private void showLogoutConfirmation() {
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Log out?")
+            .setMessage("Are you sure you want to log out of Crazy Coins?")
+            .setNegativeButton("Cancel", (dialog, which) -> dialog.dismiss())
+            .setPositiveButton("Log Out", (dialog, which) -> {
+                auth.signOut();
+                signupMode = false;
+                showAuth();
+            })
+            .show();
+    }
+
     private void showProfile(FirebaseUser user) {
         selectedTab = 4;
         baseScreen();
@@ -382,11 +395,12 @@ public class MainActivity extends Activity {
         card.setBackground(premiumGlassBackground());
         card.setElevation(dp(5));
 
-        TextView avatar = text("CC", 34, Color.WHITE, true);
-        avatar.setGravity(Gravity.CENTER);
-        avatar.setBackground(premiumGoldBackground());
+        android.widget.ImageView avatar =
+            new android.widget.ImageView(this);
+        avatar.setImageResource(R.mipmap.ic_launcher);
+        avatar.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams avatarParams =
-            new LinearLayout.LayoutParams(dp(82), dp(82));
+            new LinearLayout.LayoutParams(dp(92), dp(92));
         avatarParams.gravity = Gravity.CENTER;
         avatarParams.bottomMargin = dp(20);
         card.addView(avatar, avatarParams);
@@ -441,21 +455,19 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = buttonParams();
         lp.topMargin = dp(15);
         content.addView(logout, lp);
-        logout.setOnClickListener(v -> {
-            auth.signOut();
-            signupMode = false;
-            showAuth();
-        });
+        logout.setOnClickListener(v -> showLogoutConfirmation());
     }
 
 
     private void showAuth() {
         baseScreen();
 
-        TextView logo = text("CC", 43, Color.rgb(255,245,210), true);
-        logo.setGravity(Gravity.CENTER);
-        logo.setBackground(premiumGoldBackground());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(105),dp(105));
+        android.widget.ImageView logo =
+            new android.widget.ImageView(this);
+        logo.setImageResource(R.mipmap.ic_launcher);
+        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams lp =
+            new LinearLayout.LayoutParams(dp(112), dp(112));
         lp.gravity = Gravity.CENTER;
         lp.bottomMargin = dp(17);
         content.addView(logo,lp);
@@ -951,11 +963,7 @@ public class MainActivity extends Activity {
             () -> showNotifications(user),
             () -> showMySubmissions(user),
             () -> showWallet(user),
-            () -> {
-                auth.signOut();
-                signupMode = false;
-                showAuth();
-            }
+            () -> showLogoutConfirmation()
         };
 
         for (int i = 0; i < actionNames.length; i += 2) {
@@ -1529,7 +1537,8 @@ public class MainActivity extends Activity {
     private void showMySubmissions(FirebaseUser user) {
         selectedTab = 3;
         baseScreen();
-        TextView heading = text("MY SUBMISSIONS", 23, WHITE, true);
+        TextView heading = text("MY SUBMISSIONS", 25, Color.rgb(35,43,57), true);
+        heading.setPadding(0, dp(18), 0, dp(16));
         content.addView(heading);
 
         db.collection("submissions")
@@ -1537,8 +1546,10 @@ public class MainActivity extends Activity {
             .get()
             .addOnSuccessListener(snapshot -> {
                 if (snapshot.isEmpty()) {
-                    content.addView(text("No submissions yet.",
-                        15, MUTED, false));
+                    TextView empty = text("No submissions yet. Complete a task to see your progress here.",
+                        15, Color.rgb(112,119,132), false);
+                    empty.setPadding(dp(12), dp(24), dp(12), dp(24));
+                    content.addView(empty);
                     return;
                 }
 
@@ -1547,12 +1558,13 @@ public class MainActivity extends Activity {
                     LinearLayout card = new LinearLayout(this);
                     card.setOrientation(LinearLayout.VERTICAL);
                     card.setPadding(dp(16), dp(16), dp(16), dp(16));
-                    card.setBackground(shape(CARD, 16));
+                    card.setBackground(premiumGlassBackground());
+                    card.setElevation(dp(3));
 
                     card.addView(text(
                         doc.getString("taskTitle") == null
                             ? "Task" : doc.getString("taskTitle"),
-                        17, WHITE, true));
+                        17, Color.rgb(35,43,57), true));
 
                     String status = doc.getString("status");
                     String displayStatus = status == null ? "UNKNOWN" : status.toUpperCase();
@@ -2048,10 +2060,14 @@ public class MainActivity extends Activity {
     private void showNotifications(FirebaseUser user) {
         if (user == null) return;
         baseScreen();
-        content.addView(text("NOTIFICATION CENTRE", 23, WHITE, true));
+        TextView notificationHeading = text("NOTIFICATION CENTRE", 25, Color.rgb(35,43,57), true);
+        notificationHeading.setPadding(0, dp(18), 0, dp(16));
+        content.addView(notificationHeading);
 
         if (isCrazyCoinsAdmin(user)) {
-            content.addView(text("ADMIN ALERTS", 17, GOLD, true));
+            TextView adminAlerts = text("ADMIN ALERTS", 17, Color.rgb(157,113,38), true);
+            adminAlerts.setPadding(0, dp(8), 0, dp(12));
+            content.addView(adminAlerts);
 
             db.collection("submissions")
                 .whereEqualTo("status", "pending")
@@ -2059,7 +2075,7 @@ public class MainActivity extends Activity {
                 .addOnSuccessListener(snapshot -> {
                     content.addView(text(
                         "Pending task submissions: " + snapshot.size(),
-                        15, WHITE, true));
+                        15, Color.rgb(35,43,57), true));
                     for (com.google.firebase.firestore.DocumentSnapshot d
                             : snapshot.getDocuments()) {
                         content.addView(text(
@@ -2101,15 +2117,16 @@ public class MainActivity extends Activity {
                         LinearLayout card = new LinearLayout(this);
                         card.setOrientation(LinearLayout.VERTICAL);
                         card.setPadding(dp(14), dp(14), dp(14), dp(14));
-                        card.setBackground(shape(CARD, 14));
+                        card.setBackground(premiumGlassBackground());
+                        card.setElevation(dp(3));
 
                         card.addView(text(
                             (read ? "" : "● NEW  ") +
                             (title == null ? "Notification" : title),
-                            16, read ? MUTED : GOLD, true));
+                            16, read ? Color.rgb(112,119,132) : Color.rgb(157,113,38), true));
                         card.addView(text(
                             messageText == null ? "" : messageText,
-                            14, WHITE, false));
+                            14, Color.rgb(65,73,87), false));
 
                         if (!read) {
                             d.getReference().update("read", true);
