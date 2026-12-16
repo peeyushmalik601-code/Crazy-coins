@@ -1123,11 +1123,17 @@ public class MainActivity extends Activity {
         ImageView preview = new ImageView(this);
         preview.setAdjustViewBounds(true);
         preview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        preview.setBackground(shape(Color.rgb(240, 240, 240), 10));
 
         LinearLayout.LayoutParams params =
             new LinearLayout.LayoutParams(-1, dp(190));
         params.topMargin = dp(10);
         card.addView(preview, params);
+
+        TextView hint = text("TAP IMAGE TO ZOOM", 12, MUTED, true);
+        hint.setGravity(Gravity.CENTER);
+        hint.setPadding(0, dp(6), 0, dp(2));
+        card.addView(hint);
 
         ScreenshotStorage.download(this, admin, path,
             new ScreenshotStorage.DownloadCallback() {
@@ -1136,7 +1142,12 @@ public class MainActivity extends Activity {
                     android.graphics.Bitmap bitmap =
                         android.graphics.BitmapFactory.decodeByteArray(
                             image, 0, image.length);
-                    if (bitmap != null) preview.setImageBitmap(bitmap);
+
+                    if (bitmap != null) {
+                        preview.setImageBitmap(bitmap);
+                        preview.setOnClickListener(v ->
+                            showScreenshotViewer(bitmap));
+                    }
                 }
 
                 @Override
@@ -1145,6 +1156,190 @@ public class MainActivity extends Activity {
                         13, MUTED, false));
                 }
             });
+    }
+
+    private void showScreenshotViewer(android.graphics.Bitmap bitmap) {
+        android.app.Dialog dialog = new android.app.Dialog(this);
+        dialog.requestWindowFeature(
+            android.view.Window.FEATURE_NO_TITLE);
+
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(Color.BLACK);
+
+        ZoomableImageView zoomView = new ZoomableImageView(this);
+        zoomView.setBitmap(bitmap);
+
+        frame.addView(zoomView, new FrameLayout.LayoutParams(
+            -1, -1));
+
+        TextView closeHint = text(
+            "PINCH TO ZOOM  •  DOUBLE TAP TO ZOOM  •  BACK TO CLOSE",
+            11, Color.WHITE, true);
+        closeHint.setGravity(Gravity.CENTER);
+        closeHint.setPadding(dp(12), dp(12), dp(12), dp(18));
+        closeHint.setBackgroundColor(0x99000000);
+
+        FrameLayout.LayoutParams hintParams =
+            new FrameLayout.LayoutParams(-1, -2,
+                Gravity.BOTTOM);
+        frame.addView(closeHint, hintParams);
+
+        dialog.setContentView(frame);
+        dialog.show();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(
+                android.R.color.black);
+            dialog.getWindow().setLayout(-1, -1);
+            dialog.getWindow().setFlags(
+                android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        }
+    }
+
+    private class ZoomableImageView extends ImageView {
+
+        private final android.graphics.Matrix matrix =
+            new android.graphics.Matrix();
+
+        private final float[] values = new float[9];
+        private float baseScale = 1f;
+        private float currentScale = 1f;
+        private float lastX, lastY;
+        private boolean ready = false;
+
+        private android.view.ScaleGestureDetector scaleDetector;
+        private android.view.GestureDetector gestureDetector;
+
+        ZoomableImageView(android.content.Context context) {
+            super(context);
+
+            setScaleType(ImageView.ScaleType.MATRIX);
+
+            scaleDetector = new android.view.ScaleGestureDetector(
+                context,
+                new android.view.ScaleGestureDetector.SimpleOnScaleGestureListener() {
+                    @Override
+                    public boolean onScale(
+                            android.view.ScaleGestureDetector detector) {
+
+                        float factor = detector.getScaleFactor();
+                        float next = currentScale * factor;
+
+                        if (next < 1f) {
+                            factor = 1f / currentScale;
+                            currentScale = 1f;
+                        } else if (next > 5f) {
+                            factor = 5f / currentScale;
+                            currentScale = 5f;
+                        } else {
+                            currentScale = next;
+                        }
+
+                        matrix.postScale(factor, factor,
+                            detector.getFocusX(), detector.getFocusY());
+                        setImageMatrix(matrix);
+                        return true;
+                    }
+                });
+
+            gestureDetector = new android.view.GestureDetector(
+                context,
+                new android.view.GestureDetector.SimpleOnGestureListener() {
+                    @Override
+                    public boolean onDoubleTap(android.view.MotionEvent e) {
+                        if (currentScale > 1.1f) {
+                            resetZoom();
+                        } else {
+                            float target = 2.5f;
+                            matrix.postScale(target, target,
+                                e.getX(), e.getY());
+                            currentScale = target;
+                            setImageMatrix(matrix);
+                        }
+                        return true;
+                    }
+                });
+        }
+
+        void setBitmap(android.graphics.Bitmap bitmap) {
+            setImageBitmap(bitmap);
+            ready = true;
+            post(this::fitImage);
+        }
+
+        private void fitImage() {
+            if (!ready || getDrawable() == null
+                    || getWidth() == 0 || getHeight() == 0) return;
+
+            float width = getDrawable().getIntrinsicWidth();
+            float height = getDrawable().getIntrinsicHeight();
+
+            if (width <= 0 || height <= 0) return;
+
+            baseScale = Math.min(
+                getWidth() / width,
+                getHeight() / height);
+
+            matrix.reset();
+            matrix.postScale(baseScale, baseScale);
+
+            float dx = (getWidth() - width * baseScale) / 2f;
+            float dy = (getHeight() - height * baseScale) / 2f;
+
+            matrix.postTranslate(dx, dy);
+            currentScale = 1f;
+            setImageMatrix(matrix);
+        }
+
+        private void resetZoom() {
+            fitImage();
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent event) {
+            scaleDetector.onTouchEvent(event);
+            gestureDetector.onTouchEvent(event);
+
+            switch (event.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    lastX = event.getX();
+                    lastY = event.getY();
+                    return true;
+
+                case android.view.MotionEvent.ACTION_MOVE:
+                    if (!scaleDetector.isInProgress()
+                            && event.getPointerCount() == 1
+                            && currentScale > 1f) {
+                        float dx = event.getX() - lastX;
+                        float dy = event.getY() - lastY;
+                        matrix.postTranslate(dx, dy);
+                        setImageMatrix(matrix);
+                    }
+                    lastX = event.getX();
+                    lastY = event.getY();
+                    return true;
+
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    performClick();
+                    return true;
+            }
+            return true;
+        }
+
+        @Override
+        public boolean performClick() {
+            super.performClick();
+            return true;
+        }
+
+        @Override
+        protected void onSizeChanged(int w, int h,
+                int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            if (ready) fitImage();
+        }
     }
 
     private void showMySubmissions(FirebaseUser user) {
