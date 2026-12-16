@@ -638,6 +638,41 @@ public class MainActivity extends Activity {
                         });
                     }
 
+
+                    Button submitProofButton = button("SUBMIT PROOF");
+                    LinearLayout.LayoutParams proofParams = buttonParams();
+                    proofParams.topMargin = dp(10);
+                    taskCard.addView(submitProofButton, proofParams);
+
+                    submitProofButton.setOnClickListener(v -> {
+                        android.widget.EditText proofInput =
+                            new android.widget.EditText(this);
+                        proofInput.setHint("Paste proof link or describe completion");
+                        proofInput.setTextColor(Color.rgb(41, 41, 41));
+                        proofInput.setHintTextColor(MUTED);
+                        proofInput.setPadding(dp(12), dp(12), dp(12), dp(12));
+
+                        new android.app.AlertDialog.Builder(this)
+                            .setTitle("Submit task proof")
+                            .setMessage("Enter your proof link or details.")
+                            .setView(proofInput)
+                            .setNegativeButton("CANCEL", null)
+                            .setPositiveButton("SUBMIT", (dialog, which) -> {
+                                String proof = proofInput.getText()
+                                    .toString().trim();
+                                if (proof.isEmpty()) {
+                                    android.widget.Toast.makeText(this,
+                                        "Please enter proof first",
+                                        android.widget.Toast.LENGTH_SHORT).show();
+                                    return;
+                                }
+                                submitProof(user, task.getId(),
+                                    title == null ? "Task" : title,
+                                    reward, proof);
+                            })
+                            .show();
+                    });
+
                     LinearLayout.LayoutParams tp =
                         new LinearLayout.LayoutParams(-1, -2);
                     tp.bottomMargin = dp(13);
@@ -657,6 +692,21 @@ public class MainActivity extends Activity {
             content.addView(adminLabel);
         }
 
+
+        Button submissionsButton = button("MY SUBMISSIONS");
+        content.addView(submissionsButton, buttonParams());
+        submissionsButton.setOnClickListener(v -> showMySubmissions(user));
+
+        Button walletButton = button("WALLET HISTORY");
+        content.addView(walletButton, buttonParams());
+        walletButton.setOnClickListener(v -> showWallet(user));
+
+        if (admin) {
+            Button reviewButton = button("ADMIN REVIEW");
+            content.addView(reviewButton, buttonParams());
+            reviewButton.setOnClickListener(v -> showAdminReview());
+        }
+
         Button logout = button("LOG OUT");
         LinearLayout.LayoutParams logoutParams = buttonParams();
         logoutParams.topMargin = dp(25);
@@ -669,5 +719,282 @@ public class MainActivity extends Activity {
             showAuth();
         });
     }
+
+
+    private void submitProof(FirebaseUser user, String taskId,
+                             String taskTitle, long reward, String proof) {
+        Map<String, Object> data = new HashMap<>();
+        data.put("userId", user.getUid());
+        data.put("username", user.getDisplayName() == null
+            ? user.getEmail() : user.getDisplayName());
+        data.put("taskId", taskId);
+        data.put("taskTitle", taskTitle);
+        data.put("reward", reward);
+        data.put("proof", proof);
+        data.put("status", "pending");
+        data.put("createdAt", FieldValue.serverTimestamp());
+
+        db.collection("submissions").add(data)
+            .addOnSuccessListener(ref ->
+                android.widget.Toast.makeText(this,
+                    "Proof submitted for admin review!",
+                    android.widget.Toast.LENGTH_LONG).show())
+            .addOnFailureListener(e ->
+                android.widget.Toast.makeText(this,
+                    "Submission failed: " + e.getMessage(),
+                    android.widget.Toast.LENGTH_LONG).show());
+    }
+
+    private void showMySubmissions(FirebaseUser user) {
+        baseScreen();
+        TextView heading = text("MY SUBMISSIONS", 23, WHITE, true);
+        content.addView(heading);
+
+        db.collection("submissions")
+            .whereEqualTo("userId", user.getUid())
+            .get()
+            .addOnSuccessListener(snapshot -> {
+                if (snapshot.isEmpty()) {
+                    content.addView(text("No submissions yet.",
+                        15, MUTED, false));
+                    return;
+                }
+
+                for (com.google.firebase.firestore.DocumentSnapshot doc
+                        : snapshot.getDocuments()) {
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setPadding(dp(16), dp(16), dp(16), dp(16));
+                    card.setBackground(shape(CARD, 16));
+
+                    card.addView(text(
+                        doc.getString("taskTitle") == null
+                            ? "Task" : doc.getString("taskTitle"),
+                        17, WHITE, true));
+
+                    String status = doc.getString("status");
+                    card.addView(text(
+                        "Status: " + (status == null ? "Unknown" : status.toUpperCase()),
+                        14, GOLD, true));
+
+                    LinearLayout.LayoutParams cp =
+                        new LinearLayout.LayoutParams(-1, -2);
+                    cp.topMargin = dp(12);
+                    content.addView(card, cp);
+                }
+            })
+            .addOnFailureListener(e ->
+                content.addView(text("Could not load submissions.",
+                    14, MUTED, false)));
+
+        Button back = button("BACK TO HOME");
+        content.addView(back, buttonParams());
+        back.setOnClickListener(v -> showDashboard(user));
+    }
+
+    private void showWallet(FirebaseUser user) {
+        baseScreen();
+        content.addView(text("WALLET HISTORY", 23, WHITE, true));
+
+        db.collection("transactions")
+            .whereEqualTo("userId", user.getUid())
+            .get()
+            .addOnSuccessListener(snapshot -> {
+                if (snapshot.isEmpty()) {
+                    content.addView(text("No transactions yet.",
+                        15, MUTED, false));
+                    return;
+                }
+
+                for (com.google.firebase.firestore.DocumentSnapshot doc
+                        : snapshot.getDocuments()) {
+                    Object amountValue = doc.get("amount");
+                    long amount = amountValue instanceof Number
+                        ? ((Number) amountValue).longValue() : 0;
+
+                    String description = doc.getString("description");
+                    TextView item = text(
+                        "+" + amount + " coins  •  " +
+                        (description == null ? "Reward" : description),
+                        15, WHITE, true);
+                    item.setPadding(dp(14), dp(17), dp(14), dp(17));
+                    item.setBackground(shape(CARD, 14));
+
+                    LinearLayout.LayoutParams ip =
+                        new LinearLayout.LayoutParams(-1, -2);
+                    ip.topMargin = dp(10);
+                    content.addView(item, ip);
+                }
+            })
+            .addOnFailureListener(e ->
+                content.addView(text("Could not load wallet history.",
+                    14, MUTED, false)));
+
+        Button back = button("BACK TO HOME");
+        content.addView(back, buttonParams());
+        back.setOnClickListener(v -> showDashboard(user));
+    }
+
+    private void showAdminReview() {
+        FirebaseUser current = auth.getCurrentUser();
+        if (current == null ||
+            !"peeyushmalik601@gmail.com".equalsIgnoreCase(current.getEmail()) ||
+            !current.isEmailVerified()) {
+            return;
+        }
+
+        baseScreen();
+        content.addView(text("ADMIN REVIEW", 23, WHITE, true));
+
+        db.collection("submissions")
+            .whereEqualTo("status", "pending")
+            .get()
+            .addOnSuccessListener(snapshot -> {
+                if (snapshot.isEmpty()) {
+                    content.addView(text("No pending submissions.",
+                        15, MUTED, false));
+                    return;
+                }
+
+                for (com.google.firebase.firestore.DocumentSnapshot doc
+                        : snapshot.getDocuments()) {
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setPadding(dp(15), dp(15), dp(15), dp(15));
+                    card.setBackground(shape(CARD, 16));
+
+                    card.addView(text(
+                        doc.getString("taskTitle") == null
+                            ? "Task" : doc.getString("taskTitle"),
+                        17, WHITE, true));
+
+                    card.addView(text(
+                        "User: " + doc.getString("username"),
+                        13, MUTED, false));
+
+                    card.addView(text(
+                        "Proof: " + doc.getString("proof"),
+                        13, MUTED, false));
+
+                    Object rv = doc.get("reward");
+                    long reward = rv instanceof Number
+                        ? ((Number) rv).longValue() : 0;
+                    card.addView(text("Reward: " + reward + " coins",
+                        14, GOLD, true));
+
+                    Button approve = button("APPROVE");
+                    card.addView(approve, buttonParams());
+                    approve.setOnClickListener(v ->
+                        approveSubmission(doc.getId()));
+
+                    Button reject = button("REJECT");
+                    card.addView(reject, buttonParams());
+                    reject.setOnClickListener(v ->
+                        rejectSubmission(doc.getId()));
+
+                    LinearLayout.LayoutParams cp =
+                        new LinearLayout.LayoutParams(-1, -2);
+                    cp.topMargin = dp(12);
+                    content.addView(card, cp);
+                }
+            })
+            .addOnFailureListener(e ->
+                content.addView(text("Could not load pending submissions.",
+                    14, MUTED, false)));
+    }
+
+    private void approveSubmission(String submissionId) {
+        FirebaseUser current = auth.getCurrentUser();
+        if (current == null ||
+            !"peeyushmalik601@gmail.com".equalsIgnoreCase(current.getEmail()) ||
+            !current.isEmailVerified()) {
+            return;
+        }
+
+        com.google.firebase.firestore.DocumentReference submissionRef =
+            db.collection("submissions").document(submissionId);
+
+        com.google.firebase.firestore.DocumentReference transactionRef =
+            db.collection("transactions").document();
+
+        db.runTransaction(transaction -> {
+            com.google.firebase.firestore.DocumentSnapshot submission =
+                transaction.get(submissionRef);
+
+            if (!"pending".equals(submission.getString("status"))) {
+                throw new IllegalStateException("Already reviewed.");
+            }
+
+            String uid = submission.getString("userId");
+            if (uid == null) {
+                throw new IllegalStateException("Missing user.");
+            }
+
+            Object rv = submission.get("reward");
+            long reward = rv instanceof Number
+                ? ((Number) rv).longValue() : 0;
+
+            if (reward <= 0) {
+                throw new IllegalStateException("Invalid reward.");
+            }
+
+            com.google.firebase.firestore.DocumentReference userRef =
+                db.collection("users").document(uid);
+
+            com.google.firebase.firestore.DocumentSnapshot userDoc =
+                transaction.get(userRef);
+
+            Object bv = userDoc.get("balance");
+            long oldBalance = bv instanceof Number
+                ? ((Number) bv).longValue() : 0;
+
+            transaction.update(userRef, "balance", oldBalance + reward);
+            transaction.update(submissionRef,
+                "status", "approved",
+                "reviewedAt", FieldValue.serverTimestamp());
+
+            Map<String, Object> ledger = new HashMap<>();
+            ledger.put("userId", uid);
+            ledger.put("type", "task_reward");
+            ledger.put("amount", reward);
+            ledger.put("taskId", submission.getString("taskId"));
+            ledger.put("description",
+                "Approved task: " + submission.getString("taskTitle"));
+            ledger.put("createdAt", FieldValue.serverTimestamp());
+
+            transaction.set(transactionRef, ledger);
+            return null;
+        }).addOnSuccessListener(result -> {
+            android.widget.Toast.makeText(this, "Approved and coins credited!",
+                android.widget.Toast.LENGTH_LONG).show();
+            showAdminReview();
+        }).addOnFailureListener(e ->
+            android.widget.Toast.makeText(this,
+                "Approval failed: " + e.getMessage(),
+                android.widget.Toast.LENGTH_LONG).show());
+    }
+
+    private void rejectSubmission(String submissionId) {
+        FirebaseUser current = auth.getCurrentUser();
+        if (current == null ||
+            !"peeyushmalik601@gmail.com".equalsIgnoreCase(current.getEmail()) ||
+            !current.isEmailVerified()) {
+            return;
+        }
+
+        db.collection("submissions").document(submissionId)
+            .update("status", "rejected",
+                    "reviewedAt", FieldValue.serverTimestamp())
+            .addOnSuccessListener(v -> {
+                android.widget.Toast.makeText(this, "Submission rejected.",
+                    android.widget.Toast.LENGTH_SHORT).show();
+                showAdminReview();
+            })
+            .addOnFailureListener(e ->
+                android.widget.Toast.makeText(this,
+                    "Could not reject: " + e.getMessage(),
+                    android.widget.Toast.LENGTH_LONG).show());
+    }
+
 
 }
