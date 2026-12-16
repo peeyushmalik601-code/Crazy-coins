@@ -1175,6 +1175,16 @@ public class MainActivity extends Activity {
 
         baseScreen();
         content.addView(text("ADMIN REVIEW", 23, WHITE, true));
+        TextView taskHeading = text("TASK MANAGEMENT", 20, WHITE, true);
+        taskHeading.setPadding(0, dp(22), 0, dp(10));
+        content.addView(taskHeading);
+
+        Button createTask = button("+ CREATE NEW TASK");
+        content.addView(createTask, buttonParams());
+        createTask.setOnClickListener(v -> showTaskEditor(null));
+
+        loadAdminTasks();
+
 
         db.collection("submissions")
             .whereEqualTo("status", "pending")
@@ -1233,6 +1243,159 @@ public class MainActivity extends Activity {
                     14, MUTED, false)));
     }
 
+
+    private void loadAdminTasks() {
+        db.collection("tasks").get()
+            .addOnSuccessListener(snapshot -> {
+                if (snapshot.isEmpty()) {
+                    content.addView(text("No tasks created yet.",
+                        14, MUTED, false));
+                    return;
+                }
+
+                for (com.google.firebase.firestore.DocumentSnapshot doc
+                        : snapshot.getDocuments()) {
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setPadding(dp(14), dp(14), dp(14), dp(14));
+                    card.setBackground(premiumGlassBackground());
+
+                    String title = doc.getString("title");
+                    Object rv = doc.get("reward");
+                    long reward = rv instanceof Number
+                        ? ((Number) rv).longValue() : 0;
+                    boolean active = Boolean.TRUE.equals(doc.get("active"));
+
+                    card.addView(text(title == null ? "Untitled task" : title,
+                        16, WHITE, true));
+                    card.addView(text("Reward: " + reward + " coins",
+                        13, MUTED, false));
+                    card.addView(text(active ? "● ACTIVE" : "○ INACTIVE",
+                        13, active ? Color.rgb(35, 135, 80) : MUTED, true));
+
+                    Button edit = button("EDIT TASK");
+                    card.addView(edit, buttonParams());
+                    edit.setOnClickListener(v -> showTaskEditor(doc));
+
+                    Button toggle = button(active ? "DEACTIVATE" : "ACTIVATE");
+                    card.addView(toggle, buttonParams());
+                    toggle.setOnClickListener(v ->
+                        db.collection("tasks").document(doc.getId())
+                            .update("active", !active)
+                            .addOnSuccessListener(x -> {
+                                Toast.makeText(this, "Task status updated",
+                                    Toast.LENGTH_SHORT).show();
+                                showAdminReview();
+                            })
+                            .addOnFailureListener(e ->
+                                Toast.makeText(this, "Update failed: " + e.getMessage(),
+                                    Toast.LENGTH_LONG).show()));
+
+                    LinearLayout.LayoutParams cp =
+                        new LinearLayout.LayoutParams(-1, -2);
+                    cp.topMargin = dp(10);
+                    content.addView(card, cp);
+                }
+            })
+            .addOnFailureListener(e ->
+                Toast.makeText(this, "Could not load tasks",
+                    Toast.LENGTH_SHORT).show());
+    }
+
+    private void showTaskEditor(
+            com.google.firebase.firestore.DocumentSnapshot existing) {
+
+        boolean editing = existing != null;
+
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(8), dp(5), dp(8), dp(5));
+
+        EditText title = new EditText(this);
+        title.setHint("Task title");
+        EditText description = new EditText(this);
+        description.setHint("Task description");
+        EditText url = new EditText(this);
+        url.setHint("Task URL");
+        url.setInputType( android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        EditText reward = new EditText(this);
+        reward.setHint("Reward coins");
+        reward.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+
+        if (editing) {
+            title.setText(existing.getString("title"));
+            description.setText(existing.getString("description"));
+            url.setText(existing.getString("url"));
+            Object oldReward = existing.get("reward");
+            if (oldReward instanceof Number)
+                reward.setText(String.valueOf(((Number) oldReward).longValue()));
+        }
+
+        form.addView(title);
+        form.addView(description);
+        form.addView(url);
+        form.addView(reward);
+
+        new android.app.AlertDialog.Builder(this)
+            .setTitle(editing ? "Edit Task" : "Create New Task")
+            .setView(form)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("SAVE", (dialog, which) -> {
+                String taskTitle = title.getText().toString().trim();
+                String taskDescription = description.getText().toString().trim();
+                String taskUrl = url.getText().toString().trim();
+                String rewardText = reward.getText().toString().trim();
+
+                if (taskTitle.isEmpty() || rewardText.isEmpty()) {
+                    Toast.makeText(this, "Title and reward are required",
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                long coins;
+                try {
+                    coins = Long.parseLong(rewardText);
+                    if (coins <= 0 || coins > 1000000) throw new NumberFormatException();
+                } catch (NumberFormatException ex) {
+                    Toast.makeText(this, "Enter a valid reward amount",
+                        Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                Map<String, Object> data = new HashMap<>();
+                data.put("title", taskTitle);
+                data.put("description", taskDescription);
+                data.put("url", taskUrl);
+                data.put("reward", coins);
+
+                if (editing) {
+                    db.collection("tasks").document(existing.getId())
+                        .update(data)
+                        .addOnSuccessListener(x -> {
+                            Toast.makeText(this, "Task updated",
+                                Toast.LENGTH_SHORT).show();
+                            showAdminReview();
+                        })
+                        .addOnFailureListener(e ->
+                            Toast.makeText(this, "Save failed: " + e.getMessage(),
+                                Toast.LENGTH_LONG).show());
+                } else {
+                    data.put("active", true);
+                    data.put("createdAt", FieldValue.serverTimestamp());
+                    db.collection("tasks").add(data)
+                        .addOnSuccessListener(x -> {
+                            Toast.makeText(this, "Task created successfully",
+                                Toast.LENGTH_SHORT).show();
+                            showAdminReview();
+                        })
+                        .addOnFailureListener(e ->
+                            Toast.makeText(this, "Create failed: " + e.getMessage(),
+                                Toast.LENGTH_LONG).show());
+                }
+            })
+            .show();
+    }
+
     private void approveSubmission(String submissionId) {
         FirebaseUser current = auth.getCurrentUser();
         if (current == null ||
@@ -1251,21 +1414,34 @@ public class MainActivity extends Activity {
             com.google.firebase.firestore.DocumentSnapshot submission =
                 transaction.get(submissionRef);
 
-            if (!"pending".equals(submission.getString("status"))) {
-                throw new IllegalStateException("Already reviewed.");
+            if (!submission.exists() ||
+                !"pending".equals(submission.getString("status"))) {
+                throw new IllegalStateException("Already reviewed or missing.");
             }
 
             String uid = submission.getString("userId");
-            if (uid == null) {
-                throw new IllegalStateException("Missing user.");
+            String taskId = submission.getString("taskId");
+
+            if (uid == null || taskId == null) {
+                throw new IllegalStateException("Missing user or task.");
             }
 
-            Object rv = submission.get("reward");
+            com.google.firebase.firestore.DocumentReference taskRef =
+                db.collection("tasks").document(taskId);
+
+            com.google.firebase.firestore.DocumentSnapshot task =
+                transaction.get(taskRef);
+
+            if (!task.exists()) {
+                throw new IllegalStateException("Original task not found.");
+            }
+
+            Object rv = task.get("reward");
             long reward = rv instanceof Number
                 ? ((Number) rv).longValue() : 0;
 
-            if (reward <= 0) {
-                throw new IllegalStateException("Invalid reward.");
+            if (reward <= 0 || reward > 1000000) {
+                throw new IllegalStateException("Invalid original task reward.");
             }
 
             com.google.firebase.firestore.DocumentReference userRef =
@@ -1274,11 +1450,20 @@ public class MainActivity extends Activity {
             com.google.firebase.firestore.DocumentSnapshot userDoc =
                 transaction.get(userRef);
 
+            if (!userDoc.exists()) {
+                throw new IllegalStateException("User account not found.");
+            }
+
             Object bv = userDoc.get("balance");
             long oldBalance = bv instanceof Number
                 ? ((Number) bv).longValue() : 0;
 
+            if (oldBalance < 0 || oldBalance > Long.MAX_VALUE - reward) {
+                throw new IllegalStateException("Invalid user balance.");
+            }
+
             transaction.update(userRef, "balance", oldBalance + reward);
+
             transaction.update(submissionRef,
                 "status", "approved",
                 "reviewedAt", FieldValue.serverTimestamp());
@@ -1287,21 +1472,21 @@ public class MainActivity extends Activity {
             ledger.put("userId", uid);
             ledger.put("type", "task_reward");
             ledger.put("amount", reward);
-            ledger.put("taskId", submission.getString("taskId"));
+            ledger.put("taskId", taskId);
             ledger.put("description",
-                "Approved task: " + submission.getString("taskTitle"));
+                "Approved task: " + task.getString("title"));
             ledger.put("createdAt", FieldValue.serverTimestamp());
 
             transaction.set(transactionRef, ledger);
             return null;
+
         }).addOnSuccessListener(result -> {
-            android.widget.Toast.makeText(this, "Approved and coins credited!",
-                android.widget.Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Approved and coins credited!",
+                Toast.LENGTH_LONG).show();
             showAdminReview();
         }).addOnFailureListener(e ->
-            android.widget.Toast.makeText(this,
-                "Approval failed: " + e.getMessage(),
-                android.widget.Toast.LENGTH_LONG).show());
+            Toast.makeText(this, "Approval failed: " + e.getMessage(),
+                Toast.LENGTH_LONG).show());
     }
 
     private void rejectSubmission(String submissionId) {
