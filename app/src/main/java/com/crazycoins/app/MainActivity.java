@@ -1097,8 +1097,7 @@ public class MainActivity extends Activity {
 
                 @Override
                 public void onError(String error) {
-                    preview.setVisibility(View.GONE);
-                    card.addView(text("Screenshot preview unavailable",
+                    card.addView(text("Screenshot error: " + error,
                         13, MUTED, false));
                 }
             });

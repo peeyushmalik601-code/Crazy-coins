@@ -219,8 +219,22 @@ public class ScreenshotStorage {
                         int code = connection.getResponseCode();
 
                         if (code != 200) {
+                            InputStream err = connection.getErrorStream();
+                            ByteArrayOutputStream errorBuffer =
+                                new ByteArrayOutputStream();
+
+                            if (err != null) {
+                                byte[] errorData = new byte[2048];
+                                int errorCount;
+                                while ((errorCount = err.read(errorData)) != -1) {
+                                    errorBuffer.write(errorData, 0, errorCount);
+                                }
+                                err.close();
+                            }
+
+                            String details = errorBuffer.toString("UTF-8");
                             throw new Exception(
-                                "Image download failed: HTTP " + code);
+                                "HTTP " + code + ": " + details);
                         }
 
                         InputStream in = connection.getInputStream();
