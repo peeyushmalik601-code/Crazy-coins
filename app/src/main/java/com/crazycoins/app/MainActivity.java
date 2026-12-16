@@ -291,7 +291,12 @@ public class MainActivity extends Activity {
                         });
                     }
 
+                    TextView statusLabel = text("Checking status...", 13, MUTED, true);
+                    statusLabel.setPadding(0, dp(12), 0, dp(4));
+                    taskCard.addView(statusLabel);
+
                     Button submit = button("SUBMIT PROOF");
+                    applyTaskStatus(user, task.getId(), statusLabel, submit);
                     LinearLayout.LayoutParams submitParams = buttonParams();
                     submitParams.topMargin = dp(10);
                     taskCard.addView(submit, submitParams);
@@ -310,6 +315,56 @@ public class MainActivity extends Activity {
                 loading.setText(
                     "Could not load tasks. Check your connection.");
             });
+    }
+
+    private void applyTaskStatus(FirebaseUser user, String taskId,
+            TextView statusLabel, Button submitButton) {
+
+        db.collection("submissions")
+            .whereEqualTo("userId", user.getUid())
+            .whereEqualTo("taskId", taskId)
+            .get()
+            .addOnSuccessListener(snapshot -> {
+                String foundStatus = null;
+
+                for (com.google.firebase.firestore.DocumentSnapshot doc
+                        : snapshot.getDocuments()) {
+                    String value = doc.getString("status");
+                    if ("pending".equalsIgnoreCase(value)) {
+                        foundStatus = "pending";
+                        break;
+                    }
+                    if ("approved".equalsIgnoreCase(value)) {
+                        foundStatus = "approved";
+                    } else if ("rejected".equalsIgnoreCase(value)
+                            && foundStatus == null) {
+                        foundStatus = "rejected";
+                    }
+                }
+
+                if ("pending".equals(foundStatus)) {
+                    statusLabel.setText("PENDING - WAITING FOR ADMIN");
+                    statusLabel.setTextColor(Color.rgb(190, 125, 20));
+                    submitButton.setText("PENDING REVIEW");
+                    submitButton.setEnabled(false);
+                } else if ("approved".equals(foundStatus)) {
+                    statusLabel.setText("APPROVED - REWARD CREDITED");
+                    statusLabel.setTextColor(Color.rgb(35, 160, 95));
+                    submitButton.setText("APPROVED");
+                    submitButton.setEnabled(false);
+                } else if ("rejected".equals(foundStatus)) {
+                    statusLabel.setText("REJECTED - YOU CAN TRY AGAIN");
+                    statusLabel.setTextColor(Color.rgb(210, 65, 65));
+                    submitButton.setText("RESUBMIT PROOF");
+                    submitButton.setEnabled(true);
+                } else {
+                    statusLabel.setText("NOT SUBMITTED");
+                    submitButton.setText("SUBMIT PROOF");
+                    submitButton.setEnabled(true);
+                }
+            })
+            .addOnFailureListener(e ->
+                statusLabel.setText("Status unavailable. Check connection."));
     }
 
     private void showProfile(FirebaseUser user) {
@@ -924,7 +979,12 @@ public class MainActivity extends Activity {
                     }
 
 
+                    TextView statusLabel = text("Checking status...", 13, MUTED, true);
+                    statusLabel.setPadding(0, dp(12), 0, dp(4));
+                    taskCard.addView(statusLabel);
+
                     Button submitProofButton = button("SUBMIT PROOF");
+                    applyTaskStatus(user, task.getId(), statusLabel, submitProofButton);
                     LinearLayout.LayoutParams proofParams = buttonParams();
                     proofParams.topMargin = dp(10);
                     taskCard.addView(submitProofButton, proofParams);
@@ -952,6 +1012,20 @@ public class MainActivity extends Activity {
             content.addView(adminLabel);
         }
 
+
+        Button notificationsButton = button("NOTIFICATIONS");
+        content.addView(notificationsButton, buttonParams());
+        notificationsButton.setOnClickListener(v -> showNotifications(user));
+        db.collection("notifications")
+            .whereEqualTo("userId", user.getUid())
+            .get()
+            .addOnSuccessListener(ns -> {
+                int unread = 0;
+                for (com.google.firebase.firestore.DocumentSnapshot n : ns) {
+                    if (!Boolean.TRUE.equals(n.getBoolean("read"))) unread++;
+                }
+                notificationsButton.setText("NOTIFICATIONS (" + unread + ")");
+            });
 
         Button submissionsButton = button("MY SUBMISSIONS");
         content.addView(submissionsButton, buttonParams());
@@ -1093,20 +1167,26 @@ public class MainActivity extends Activity {
 
                 if (retrySubmission != null) {
                     retrySubmission.getReference().update(data)
-                        .addOnSuccessListener(unused ->
+                        .addOnSuccessListener(unused -> {
+                            createSubmissionNotification(user, taskTitle);
                             Toast.makeText(this,
                                 "Rejected task resubmitted!",
-                                Toast.LENGTH_LONG).show())
+                                Toast.LENGTH_LONG).show();
+                            showTasks(user);
+                        })
                         .addOnFailureListener(e ->
                             Toast.makeText(this,
                                 "Retry failed: " + e.getMessage(),
                                 Toast.LENGTH_LONG).show());
                 } else {
                     db.collection("submissions").document(user.getUid() + "_" + taskId).set(data)
-                        .addOnSuccessListener(ref ->
+                        .addOnSuccessListener(ref -> {
+                            createSubmissionNotification(user, taskTitle);
                             Toast.makeText(this,
                                 "Screenshot submitted for admin review!",
-                                Toast.LENGTH_LONG).show())
+                                Toast.LENGTH_LONG).show();
+                            showTasks(user);
+                        })
                         .addOnFailureListener(e ->
                             Toast.makeText(this,
                                 "Submission failed: " + e.getMessage(),
@@ -1373,9 +1453,16 @@ public class MainActivity extends Activity {
                         17, WHITE, true));
 
                     String status = doc.getString("status");
-                    card.addView(text(
-                        "Status: " + (status == null ? "Unknown" : status.toUpperCase()),
-                        14, GOLD, true));
+                    String displayStatus = status == null ? "UNKNOWN" : status.toUpperCase();
+                    int statusColor = "APPROVED".equals(displayStatus)
+                        ? Color.rgb(35, 190, 110)
+                        : "PENDING".equals(displayStatus)
+                            ? Color.rgb(230, 170, 55)
+                            : "REJECTED".equals(displayStatus)
+                                ? Color.rgb(235, 85, 85) : GOLD;
+                    TextView statusText = text(displayStatus, 14, statusColor, true);
+                    statusText.setPadding(0, dp(10), 0, dp(4));
+                    card.addView(statusText);
 
                     LinearLayout.LayoutParams cp =
                         new LinearLayout.LayoutParams(-1, -2);
@@ -1396,6 +1483,18 @@ public class MainActivity extends Activity {
         selectedTab = 2;
         baseScreen();
         content.addView(text("WALLET HISTORY", 23, WHITE, true));
+
+        Button withdraw = button("REDEEM / WITHDRAW COINS");
+        content.addView(withdraw, buttonParams());
+        withdraw.setOnClickListener(v -> showWithdrawals(user));
+
+        Button rewards = button("MY REWARDS / VOUCHERS");
+        content.addView(rewards, buttonParams());
+        rewards.setOnClickListener(v -> showRewards(user));
+
+        Button notifications = button("NOTIFICATION CENTRE");
+        content.addView(notifications, buttonParams());
+        notifications.setOnClickListener(v -> showNotifications(user));
 
         db.collection("transactions")
             .whereEqualTo("userId", user.getUid())
@@ -1455,6 +1554,7 @@ public class MainActivity extends Activity {
         createTask.setOnClickListener(v -> showTaskEditor(null));
 
         loadAdminTasks();
+        loadWithdrawalRequests();
 
 
         db.collection("submissions")
@@ -1755,6 +1855,18 @@ public class MainActivity extends Activity {
             ledger.put("createdAt", FieldValue.serverTimestamp());
 
             transaction.set(transactionRef, ledger);
+
+            com.google.firebase.firestore.DocumentReference notificationRef =
+                db.collection("notifications").document();
+            Map<String, Object> notification = new HashMap<>();
+            notification.put("userId", uid);
+            notification.put("type", "task_approved");
+            notification.put("title", "Task approved!");
+            notification.put("message", "Your task was approved. " + reward + " coins credited.");
+            notification.put("read", false);
+            notification.put("createdAt", FieldValue.serverTimestamp());
+            transaction.set(notificationRef, notification);
+
             return null;
 
         }).addOnSuccessListener(result -> {
@@ -1778,6 +1890,13 @@ public class MainActivity extends Activity {
             .update("status", "rejected",
                     "reviewedAt", FieldValue.serverTimestamp())
             .addOnSuccessListener(v -> {
+                db.collection("submissions").document(submissionId).get()
+                    .addOnSuccessListener(doc -> createNotification(
+                        doc.getString("userId"),
+                        "task_rejected",
+                        "Task rejected",
+                        "Your proof was rejected. You can submit again."
+                    ));
                 android.widget.Toast.makeText(this, "Submission rejected.",
                     android.widget.Toast.LENGTH_SHORT).show();
                 showAdminReview();
@@ -1786,6 +1905,465 @@ public class MainActivity extends Activity {
                 android.widget.Toast.makeText(this,
                     "Could not reject: " + e.getMessage(),
                     android.widget.Toast.LENGTH_LONG).show());
+    }
+
+
+
+    // ===== CRAZY COINS NOTIFICATIONS & REWARDS =====
+
+    private boolean isCrazyCoinsAdmin(FirebaseUser user) {
+        return user != null
+            && "peeyushmalik601@gmail.com".equalsIgnoreCase(user.getEmail())
+            && user.isEmailVerified();
+    }
+
+    private void createSubmissionNotification(FirebaseUser user, String taskTitle) {
+        if (user == null) return;
+        Map<String, Object> n = new HashMap<>();
+        n.put("userId", user.getUid());
+        n.put("type", "task_submitted");
+        n.put("title", "Task submitted");
+        n.put("message", "Your proof for " + taskTitle + " is waiting for review.");
+        n.put("read", false);
+        n.put("createdAt", FieldValue.serverTimestamp());
+        db.collection("notifications").add(n);
+    }
+
+    // Called only by admin-side actions.
+    private void createNotification(String uid, String type,
+                                    String title, String messageText) {
+        if (uid == null || uid.trim().isEmpty()) return;
+        Map<String, Object> n = new HashMap<>();
+        n.put("userId", uid);
+        n.put("type", type);
+        n.put("title", title);
+        n.put("message", messageText);
+        n.put("read", false);
+        n.put("createdAt", FieldValue.serverTimestamp());
+        db.collection("notifications").add(n);
+    }
+
+    private void showNotifications(FirebaseUser user) {
+        if (user == null) return;
+        baseScreen();
+        content.addView(text("NOTIFICATION CENTRE", 23, WHITE, true));
+
+        if (isCrazyCoinsAdmin(user)) {
+            content.addView(text("ADMIN ALERTS", 17, GOLD, true));
+
+            db.collection("submissions")
+                .whereEqualTo("status", "pending")
+                .get()
+                .addOnSuccessListener(snapshot -> {
+                    content.addView(text(
+                        "Pending task submissions: " + snapshot.size(),
+                        15, WHITE, true));
+                    for (com.google.firebase.firestore.DocumentSnapshot d
+                            : snapshot.getDocuments()) {
+                        content.addView(text(
+                            "Task: " + d.getString("taskTitle")
+                                + "\nUser: " + d.getString("username"),
+                            14, MUTED, false));
+                    }
+                });
+
+            db.collection("withdrawals")
+                .whereEqualTo("status", "pending")
+                .get()
+                .addOnSuccessListener(snapshot -> {
+                    content.addView(text(
+                        "Pending withdrawal requests: " + snapshot.size(),
+                        15, GOLD, true));
+                });
+
+            Button review = button("OPEN ADMIN REVIEW");
+            content.addView(review, buttonParams());
+            review.setOnClickListener(v -> showAdminReview());
+        } else {
+            db.collection("notifications")
+                .whereEqualTo("userId", user.getUid())
+                .get()
+                .addOnSuccessListener(snapshot -> {
+                    if (snapshot.isEmpty()) {
+                        content.addView(text("No notifications yet.",
+                            15, MUTED, false));
+                        return;
+                    }
+
+                    for (com.google.firebase.firestore.DocumentSnapshot d
+                            : snapshot.getDocuments()) {
+                        String title = d.getString("title");
+                        String messageText = d.getString("message");
+                        boolean read = Boolean.TRUE.equals(d.getBoolean("read"));
+
+                        LinearLayout card = new LinearLayout(this);
+                        card.setOrientation(LinearLayout.VERTICAL);
+                        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+                        card.setBackground(shape(CARD, 14));
+
+                        card.addView(text(
+                            (read ? "" : "● NEW  ") +
+                            (title == null ? "Notification" : title),
+                            16, read ? MUTED : GOLD, true));
+                        card.addView(text(
+                            messageText == null ? "" : messageText,
+                            14, WHITE, false));
+
+                        if (!read) {
+                            d.getReference().update("read", true);
+                        }
+
+                        LinearLayout.LayoutParams lp =
+                            new LinearLayout.LayoutParams(-1, -2);
+                        lp.topMargin = dp(10);
+                        content.addView(card, lp);
+                    }
+                })
+                .addOnFailureListener(e ->
+                    content.addView(text("Could not load notifications: "
+                        + e.getMessage(), 13, MUTED, false)));
+        }
+
+        Button back = button("BACK");
+        content.addView(back, buttonParams());
+        back.setOnClickListener(v -> showDashboard(user));
+    }
+
+    // 200 coins = ₹1. Request is only charged when admin delivers a voucher.
+    private void showWithdrawals(FirebaseUser user) {
+        baseScreen();
+        content.addView(text("REDEEM COINS", 23, WHITE, true));
+        content.addView(text(
+            "200 coins = ₹1. Coins are deducted only when your voucher is delivered.",
+            14, MUTED, false));
+
+        Button request = button("CREATE WITHDRAWAL REQUEST");
+        content.addView(request, buttonParams());
+        request.setOnClickListener(v -> {
+            String[] amounts = {
+                "₹10  •  2,000 coins",
+                "₹20  •  4,000 coins",
+                "₹50  •  10,000 coins"
+            };
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("Choose amount")
+                .setItems(amounts, (dialog, which) -> {
+                    final int rupees = which == 0 ? 10 : which == 1 ? 20 : 50;
+                    final long coins = rupees * 200L;
+
+                    String[] providers = {"Google Play", "Amazon Pay"};
+                    new android.app.AlertDialog.Builder(this)
+                        .setTitle("Choose voucher type")
+                        .setItems(providers, (d, providerIndex) ->
+                            createWithdrawalRequest(user, rupees, coins,
+                                providers[providerIndex]))
+                        .show();
+                })
+                .show();
+        });
+
+        content.addView(text("MY WITHDRAWAL REQUESTS", 18, GOLD, true));
+        db.collection("withdrawals")
+            .whereEqualTo("userId", user.getUid())
+            .get()
+            .addOnSuccessListener(snapshot -> {
+                if (snapshot.isEmpty()) {
+                    content.addView(text("No withdrawal requests yet.",
+                        14, MUTED, false));
+                    return;
+                }
+                for (com.google.firebase.firestore.DocumentSnapshot d
+                        : snapshot.getDocuments()) {
+                    String status = d.getString("status");
+                    Object amount = d.get("amount");
+                    Object coins = d.get("coins");
+                    content.addView(text(
+                        "₹" + amount + " • " + coins + " coins • "
+                            + d.getString("voucherType")
+                            + "\nStatus: " + status,
+                        14, WHITE, true));
+                }
+            });
+
+        Button back = button("BACK TO WALLET");
+        content.addView(back, buttonParams());
+        back.setOnClickListener(v -> showWallet(user));
+    }
+
+    private void createWithdrawalRequest(FirebaseUser user, int rupees,
+                                         long coins, String provider) {
+        db.collection("users").document(user.getUid()).get()
+            .addOnSuccessListener(profile -> {
+                Object value = profile.get("balance");
+                long balance = value instanceof Number
+                    ? ((Number) value).longValue() : 0;
+                if (balance < coins) {
+                    Toast.makeText(this, "Not enough coins.",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
+
+                Map<String, Object> request = new HashMap<>();
+                request.put("userId", user.getUid());
+                request.put("amount", rupees);
+                request.put("coins", coins);
+                request.put("voucherType", provider);
+                request.put("status", "pending");
+                request.put("createdAt", FieldValue.serverTimestamp());
+
+                db.collection("withdrawals").add(request)
+                    .addOnSuccessListener(ref -> {
+                        Toast.makeText(this, "Withdrawal request sent to admin.",
+                            Toast.LENGTH_LONG).show();
+                        showWithdrawals(user);
+                    })
+                    .addOnFailureListener(e ->
+                        Toast.makeText(this, "Request failed: " + e.getMessage(),
+                            Toast.LENGTH_LONG).show());
+            })
+            .addOnFailureListener(e ->
+                Toast.makeText(this, "Could not check balance: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show());
+    }
+
+    private void showRewards(FirebaseUser user) {
+        baseScreen();
+        content.addView(text("MY REWARDS", 23, WHITE, true));
+
+        db.collection("user_vouchers")
+            .whereEqualTo("userId", user.getUid())
+            .get()
+            .addOnSuccessListener(snapshot -> {
+                if (snapshot.isEmpty()) {
+                    content.addView(text("No vouchers delivered yet.",
+                        15, MUTED, false));
+                    return;
+                }
+
+                for (com.google.firebase.firestore.DocumentSnapshot d
+                        : snapshot.getDocuments()) {
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setPadding(dp(16), dp(16), dp(16), dp(16));
+                    card.setBackground(premiumGlassBackground());
+
+                    card.addView(text(
+                        d.getString("voucherType") == null
+                            ? "Voucher" : d.getString("voucherType"),
+                        17, GOLD, true));
+                    card.addView(text(
+                        "Value: ₹" + d.get("amount"),
+                        14, WHITE, true));
+                    card.addView(text(
+                        "Voucher code: " + d.getString("code"),
+                        16, WHITE, true));
+
+                    LinearLayout.LayoutParams lp =
+                        new LinearLayout.LayoutParams(-1, -2);
+                    lp.topMargin = dp(12);
+                    content.addView(card, lp);
+                }
+            })
+            .addOnFailureListener(e ->
+                content.addView(text("Could not load rewards: " + e.getMessage(),
+                    14, MUTED, false)));
+
+        Button back = button("BACK TO WALLET");
+        content.addView(back, buttonParams());
+        back.setOnClickListener(v -> showWallet(user));
+    }
+
+    // Admin-only queue. Voucher codes are entered manually by the admin.
+    private void loadWithdrawalRequests() {
+        content.addView(text("WITHDRAWAL REQUESTS", 20, GOLD, true));
+
+        db.collection("withdrawals")
+            .whereEqualTo("status", "pending")
+            .get()
+            .addOnSuccessListener(snapshot -> {
+                if (snapshot.isEmpty()) {
+                    content.addView(text("No pending withdrawal requests.",
+                        14, MUTED, false));
+                    return;
+                }
+
+                for (com.google.firebase.firestore.DocumentSnapshot d
+                        : snapshot.getDocuments()) {
+                    String id = d.getId();
+                    String uid = d.getString("userId");
+                    String provider = d.getString("voucherType");
+                    Object amount = d.get("amount");
+                    Object coins = d.get("coins");
+
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setPadding(dp(14), dp(14), dp(14), dp(14));
+                    card.setBackground(shape(CARD, 14));
+
+                    card.addView(text(
+                        "User: " + uid + "\n" + provider
+                            + "\n₹" + amount + " • " + coins + " coins",
+                        14, WHITE, true));
+
+                    Button deliver = button("ENTER CODE & DELIVER");
+                    card.addView(deliver, buttonParams());
+                    deliver.setOnClickListener(v ->
+                        showVoucherCodeDialog(id, uid));
+
+                    Button reject = button("REJECT REQUEST");
+                    card.addView(reject, buttonParams());
+                    reject.setOnClickListener(v -> rejectWithdrawal(id, uid));
+
+                    LinearLayout.LayoutParams lp =
+                        new LinearLayout.LayoutParams(-1, -2);
+                    lp.topMargin = dp(10);
+                    content.addView(card, lp);
+                }
+            })
+            .addOnFailureListener(e ->
+                content.addView(text("Could not load withdrawals: "
+                    + e.getMessage(), 14, MUTED, false)));
+    }
+
+    private void showVoucherCodeDialog(String withdrawalId, String uid) {
+        EditText codeInput = new EditText(this);
+        codeInput.setSingleLine(true);
+        codeInput.setHint("Enter actual purchased voucher code");
+
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Deliver voucher")
+            .setMessage("Only enter a genuine voucher code purchased by the admin.")
+            .setView(codeInput)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("DELIVER", (dialog, which) -> {
+                String code = codeInput.getText().toString().trim();
+                if (code.isEmpty()) {
+                    Toast.makeText(this, "Voucher code is required.",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
+                deliverVoucher(withdrawalId, uid, code);
+            })
+            .show();
+    }
+
+    private void deliverVoucher(String withdrawalId, String uid, String code) {
+        FirebaseUser admin = auth.getCurrentUser();
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        com.google.firebase.firestore.DocumentReference requestRef =
+            db.collection("withdrawals").document(withdrawalId);
+        com.google.firebase.firestore.DocumentReference userRef =
+            db.collection("users").document(uid);
+        com.google.firebase.firestore.DocumentReference voucherRef =
+            db.collection("user_vouchers").document(withdrawalId);
+        com.google.firebase.firestore.DocumentReference ledgerRef =
+            db.collection("transactions").document();
+        com.google.firebase.firestore.DocumentReference notificationRef =
+            db.collection("notifications").document();
+
+        db.runTransaction(transaction -> {
+            com.google.firebase.firestore.DocumentSnapshot request =
+                transaction.get(requestRef);
+            com.google.firebase.firestore.DocumentSnapshot profile =
+                transaction.get(userRef);
+            com.google.firebase.firestore.DocumentSnapshot existingVoucher =
+                transaction.get(voucherRef);
+
+            if (!request.exists()
+                    || !"pending".equals(request.getString("status"))) {
+                throw new IllegalStateException("Request already processed.");
+            }
+            if (!profile.exists() || existingVoucher.exists()) {
+                throw new IllegalStateException("User or voucher record invalid.");
+            }
+
+            Object coinValue = request.get("coins");
+            Object rupeeValue = request.get("amount");
+            long coins = coinValue instanceof Number
+                ? ((Number) coinValue).longValue() : 0;
+            long rupees = rupeeValue instanceof Number
+                ? ((Number) rupeeValue).longValue() : 0;
+            long expectedCoins = rupees * 200L;
+
+            if ((rupees != 10 && rupees != 20 && rupees != 50)
+                    || coins != expectedCoins) {
+                throw new IllegalStateException("Invalid withdrawal amount.");
+            }
+
+            Object balanceValue = profile.get("balance");
+            long balance = balanceValue instanceof Number
+                ? ((Number) balanceValue).longValue() : 0;
+            if (balance < coins) {
+                throw new IllegalStateException("User no longer has enough coins.");
+            }
+
+            String provider = request.getString("voucherType");
+            if (!"Google Play".equals(provider)
+                    && !"Amazon Pay".equals(provider)) {
+                throw new IllegalStateException("Invalid voucher provider.");
+            }
+
+            transaction.update(userRef, "balance", balance - coins);
+            transaction.update(requestRef,
+                "status", "delivered",
+                "deliveredAt", FieldValue.serverTimestamp());
+
+            Map<String, Object> voucher = new HashMap<>();
+            voucher.put("userId", uid);
+            voucher.put("withdrawalId", withdrawalId);
+            voucher.put("voucherType", provider);
+            voucher.put("amount", rupees);
+            voucher.put("code", code);
+            voucher.put("createdAt", FieldValue.serverTimestamp());
+            transaction.set(voucherRef, voucher);
+
+            Map<String, Object> ledger = new HashMap<>();
+            ledger.put("userId", uid);
+            ledger.put("type", "voucher_redemption");
+            ledger.put("amount", -coins);
+            ledger.put("description", "Redeemed ₹" + rupees + " " + provider);
+            ledger.put("createdAt", FieldValue.serverTimestamp());
+            transaction.set(ledgerRef, ledger);
+
+            Map<String, Object> notification = new HashMap<>();
+            notification.put("userId", uid);
+            notification.put("type", "voucher_ready");
+            notification.put("title", "Your voucher is ready!");
+            notification.put("message", provider + " voucher worth ₹" + rupees
+                + " has been delivered to My Rewards.");
+            notification.put("read", false);
+            notification.put("createdAt", FieldValue.serverTimestamp());
+            transaction.set(notificationRef, notification);
+
+            return null;
+        }).addOnSuccessListener(result -> {
+            Toast.makeText(this, "Voucher delivered and coins deducted.",
+                Toast.LENGTH_LONG).show();
+            showAdminReview();
+        }).addOnFailureListener(e ->
+            Toast.makeText(this, "Delivery failed: " + e.getMessage(),
+                Toast.LENGTH_LONG).show());
+    }
+
+    private void rejectWithdrawal(String withdrawalId, String uid) {
+        FirebaseUser admin = auth.getCurrentUser();
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        db.collection("withdrawals").document(withdrawalId)
+            .update("status", "rejected",
+                    "reviewedAt", FieldValue.serverTimestamp())
+            .addOnSuccessListener(v -> {
+                createNotification(uid, "withdrawal_rejected",
+                    "Withdrawal rejected",
+                    "Your withdrawal request was rejected. Your coins were not deducted.");
+                Toast.makeText(this, "Withdrawal rejected.",
+                    Toast.LENGTH_SHORT).show();
+                showAdminReview();
+            })
+            .addOnFailureListener(e ->
+                Toast.makeText(this, "Could not reject: " + e.getMessage(),
+                    Toast.LENGTH_LONG).show());
     }
 
 
