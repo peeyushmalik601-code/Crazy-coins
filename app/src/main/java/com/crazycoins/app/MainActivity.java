@@ -17,6 +17,7 @@ import com.google.firebase.auth.AuthCredential;
 import com.google.firebase.auth.GoogleAuthProvider;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FieldValue;
+import com.google.firebase.firestore.ListenerRegistration;
 
 import android.os.CancellationSignal;
 import androidx.core.content.ContextCompat;
@@ -33,12 +34,22 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential;
 import java.util.concurrent.Executor;
 
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
+import java.util.List;
+import java.util.ArrayList;
 
 public class MainActivity extends Activity {
 
     private FirebaseAuth auth;
     private FirebaseFirestore db;
+    private ListenerRegistration notificationListener;
+    private final Set<String> popupSeenIds = new HashSet<>();
+    private final List<com.google.firebase.firestore.DocumentSnapshot>
+        popupQueue = new ArrayList<>();
+    private boolean popupShowing = false;
+
     private CredentialManager credentialManager;
 
     private LinearLayout root, content;
@@ -58,26 +69,61 @@ public class MainActivity extends Activity {
     private final int WHITE = Color.rgb(41, 41, 41);
     private final int MUTED = Color.rgb(119, 119, 119);
 
+    private void showStartupSplash() {
+    LinearLayout splash = new LinearLayout(this);
+    splash.setOrientation(LinearLayout.VERTICAL);
+    splash.setGravity(Gravity.CENTER);
+    splash.setBackgroundColor(BG);
+    splash.setPadding(dp(24), dp(24), dp(24), dp(24));
+
+    TextView coin = text("🪙", 58, GOLD, true);
+    coin.setGravity(Gravity.CENTER);
+    splash.addView(coin);
+
+    TextView brand = text("CRAZY COINS", 29, WHITE, true);
+    brand.setGravity(Gravity.CENTER);
+    brand.setPadding(0, dp(12), 0, dp(5));
+    splash.addView(brand);
+
+    TextView tagline = text("Complete tasks. Earn rewards.", 14, MUTED, false);
+    tagline.setGravity(Gravity.CENTER);
+    splash.addView(tagline);
+
+    android.widget.ProgressBar progress = new android.widget.ProgressBar(this);
+    LinearLayout.LayoutParams progressParams =
+        new LinearLayout.LayoutParams(dp(42), dp(42));
+    progressParams.gravity = Gravity.CENTER;
+    progressParams.topMargin = dp(30);
+    splash.addView(progress, progressParams);
+
+    setContentView(splash);
+}
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    super.onCreate(savedInstanceState);
 
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
+    getWindow().setStatusBarColor(BG);
+    getWindow().setNavigationBarColor(BG);
 
-        auth = FirebaseAuth.getInstance();
-        db = FirebaseFirestore.getInstance();
-        credentialManager = CredentialManager.create(getBaseContext());
+    auth = FirebaseAuth.getInstance();
+    db = FirebaseFirestore.getInstance();
+    credentialManager = CredentialManager.create(getBaseContext());
 
-        FirebaseUser user = auth.getCurrentUser();
+    showStartupSplash();
 
-        if (user != null && user.isEmailVerified()) {
-            showDashboard(user);
-        } else {
-            if (user != null) auth.signOut();
-            showAuth();
-        }
-    }
+    new android.os.Handler(android.os.Looper.getMainLooper())
+        .postDelayed(() -> {
+            FirebaseUser user = auth.getCurrentUser();
+
+            if (user != null && user.isEmailVerified()) {
+                showDashboard(user);
+            } else {
+                if (user != null) auth.signOut();
+                showAuth();
+            }
+        }, 650);
+}
 
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density);
@@ -124,81 +170,64 @@ public class MainActivity extends Activity {
     }
 
     private void addBottomNav(FirebaseUser user) {
-        LinearLayout nav = new LinearLayout(this);
-        nav.setOrientation(LinearLayout.HORIZONTAL);
-        nav.setGravity(Gravity.CENTER);
-        nav.setPadding(dp(6), dp(7), dp(6), dp(7));
-        nav.setBackground(premiumGlassBackground());
-        nav.setElevation(dp(9));
+    LinearLayout nav = new LinearLayout(this);
+    nav.setOrientation(LinearLayout.HORIZONTAL);
+    nav.setGravity(Gravity.CENTER);
+    nav.setPadding(dp(7), dp(8), dp(7), dp(8));
+    nav.setBackground(premiumGlassBackground());
+    nav.setElevation(dp(10));
 
-        String[] icons = {"⌂", "▦", "◈", "◷", "●"};
-        String[] labels = {"Home", "Tasks", "Wallet", "Activity", "Profile"};
+    String[] icons = {"⌂", "▦", "◈", "◷", "●"};
+    String[] labels = {"Home", "Tasks", "Wallet", "Activity", "Profile"};
 
-        for (int i = 0; i < labels.length; i++) {
-            final int tab = i;
+    for (int i = 0; i < labels.length; i++) {
+        final int tab = i;
+        boolean selected = selectedTab == i;
 
-            LinearLayout item = new LinearLayout(this);
-            item.setOrientation(LinearLayout.VERTICAL);
-            item.setGravity(Gravity.CENTER);
-            item.setPadding(dp(2), dp(7), dp(2), dp(7));
+        LinearLayout item = new LinearLayout(this);
+        item.setOrientation(LinearLayout.VERTICAL);
+        item.setGravity(Gravity.CENTER);
+        item.setPadding(dp(2), dp(7), dp(2), dp(7));
+        item.setBackground(shape(
+            selected ? Color.rgb(255, 239, 204) : Color.TRANSPARENT, 16
+        ));
 
-            boolean selected = selectedTab == i;
-            item.setBackground(shape(
-                selected ? Color.rgb(255, 239, 204) : Color.TRANSPARENT,
-                15
-            ));
+        TextView icon = text(icons[i], 21,
+            selected ? Color.rgb(157, 108, 28) : Color.rgb(125, 117, 101),
+            true);
+        icon.setGravity(Gravity.CENTER);
+        item.addView(icon);
 
-            TextView icon = text(
-                icons[i], 21,
-                selected ? Color.rgb(157, 108, 28)
-                         : Color.rgb(125, 117, 101),
-                true
-            );
-            icon.setGravity(Gravity.CENTER);
-            item.addView(icon);
+        TextView label = text(labels[i], 10,
+            selected ? Color.rgb(145, 99, 24) : Color.rgb(105, 101, 94),
+            selected);
+        label.setGravity(Gravity.CENTER);
+        label.setPadding(0, dp(2), 0, 0);
+        item.addView(label);
 
-            TextView label = text(
-                labels[i], 10,
-                selected ? Color.rgb(145, 99, 24)
-                         : Color.rgb(105, 101, 94),
-                selected
-            );
-            label.setGravity(Gravity.CENTER);
-            label.setPadding(0, dp(2), 0, 0);
-            item.addView(label);
+        LinearLayout.LayoutParams params =
+            new LinearLayout.LayoutParams(0, dp(55), 1);
+        params.setMargins(dp(2), 0, dp(2), 0);
+        nav.addView(item, params);
 
-            LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(0, dp(53), 1);
-            params.setMargins(dp(2), 0, dp(2), 0);
-            nav.addView(item, params);
-
-            item.setOnClickListener(v -> {
-                selectedTab = tab;
-                switch (tab) {
-                    case 0:
-                        showDashboard(user);
-                        break;
-                    case 1:
-                        showTasks(user);
-                        break;
-                    case 2:
-                        showWallet(user);
-                        break;
-                    case 3:
-                        showMySubmissions(user);
-                        break;
-                    case 4:
-                        showProfile(user);
-                        break;
-                }
-            });
-        }
-
-        LinearLayout.LayoutParams navParams =
-            new LinearLayout.LayoutParams(-1, -2);
-        navParams.topMargin = dp(9);
-        root.addView(nav, navParams);
+        item.setOnClickListener(v -> {
+            selectedTab = tab;
+            switch (tab) {
+                case 0: showDashboard(user); break;
+                case 1: showTasks(user); break;
+                case 2: showWallet(user); break;
+                case 3: showMySubmissions(user); break;
+                case 4: showProfile(user); break;
+            }
+        });
     }
+
+    LinearLayout.LayoutParams navParams =
+        new LinearLayout.LayoutParams(-1, -2);
+    navParams.topMargin = dp(10);
+    navParams.bottomMargin = dp(4);
+    root.addView(nav, navParams);
+}
 
     private void showTasks(FirebaseUser user) {
         selectedTab = 1;
@@ -381,82 +410,98 @@ public class MainActivity extends Activity {
     }
 
     private void showProfile(FirebaseUser user) {
-        selectedTab = 4;
-        baseScreen();
+    selectedTab = 4;
+    baseScreen();
 
-        TextView heading = text("MY PROFILE", 25, WHITE, true);
-        heading.setGravity(Gravity.CENTER);
-        heading.setPadding(0, dp(25), 0, dp(25));
-        content.addView(heading);
+    TextView heading = text("MY PROFILE", 25, WHITE, true);
+    heading.setGravity(Gravity.CENTER);
+    heading.setPadding(0, dp(20), 0, dp(22));
+    content.addView(heading);
 
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(22), dp(24), dp(22), dp(24));
-        card.setBackground(premiumGlassBackground());
-        card.setElevation(dp(5));
+    LinearLayout card = new LinearLayout(this);
+    card.setOrientation(LinearLayout.VERTICAL);
+    card.setGravity(Gravity.CENTER_HORIZONTAL);
+    card.setPadding(dp(22), dp(25), dp(22), dp(25));
+    card.setBackground(premiumGlassBackground());
+    card.setElevation(dp(5));
 
-        android.widget.ImageView avatar =
-            new android.widget.ImageView(this);
-        avatar.setImageResource(R.mipmap.ic_launcher);
-        avatar.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams avatarParams =
-            new LinearLayout.LayoutParams(dp(92), dp(92));
-        avatarParams.gravity = Gravity.CENTER;
-        avatarParams.bottomMargin = dp(20);
-        card.addView(avatar, avatarParams);
+    android.widget.ImageView avatar = new android.widget.ImageView(this);
+    avatar.setImageResource(R.mipmap.ic_launcher);
+    avatar.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
 
-        String username = user.getDisplayName();
-        if (username == null || username.trim().isEmpty()) {
-            username = user.getEmail() == null ? "User"
-                : user.getEmail().split("@")[0];
-        }
+    LinearLayout.LayoutParams avatarParams =
+        new LinearLayout.LayoutParams(dp(88), dp(88));
+    avatarParams.gravity = Gravity.CENTER;
+    avatarParams.bottomMargin = dp(16);
+    card.addView(avatar, avatarParams);
 
-        TextView name = text(username, 22, WHITE, true);
-        name.setGravity(Gravity.CENTER);
-        card.addView(name);
-
-        TextView email = text(user.getEmail() == null ? "" : user.getEmail(),
-            14, MUTED, false);
-        email.setGravity(Gravity.CENTER);
-        email.setPadding(0, dp(8), 0, dp(18));
-        card.addView(email);
-
-        TextView verified = text("✓  Email verified", 14,
-            Color.rgb(45, 140, 90), true);
-        verified.setGravity(Gravity.CENTER);
-        card.addView(verified);
-
-        boolean admin = "peeyushmalik601@gmail.com".equalsIgnoreCase(
-            user.getEmail()) && user.isEmailVerified();
-
-        if (admin) {
-            TextView adminBadge = text("★  ADMIN ACCOUNT", 14,
-                Color.rgb(160, 112, 30), true);
-            adminBadge.setGravity(Gravity.CENTER);
-            adminBadge.setPadding(0, dp(18), 0, 0);
-            card.addView(adminBadge);
-        }
-
-        content.addView(card, new LinearLayout.LayoutParams(-1, -2));
-
-        Button submissions = button("MY SUBMISSIONS");
-        LinearLayout.LayoutParams bp = buttonParams();
-        bp.topMargin = dp(22);
-        content.addView(submissions, bp);
-        submissions.setOnClickListener(v -> showMySubmissions(user));
-
-        if (admin) {
-            Button review = button("ADMIN REVIEW");
-            content.addView(review, buttonParams());
-            review.setOnClickListener(v -> showAdminReview());
-        }
-
-        Button logout = button("LOG OUT");
-        LinearLayout.LayoutParams lp = buttonParams();
-        lp.topMargin = dp(15);
-        content.addView(logout, lp);
-        logout.setOnClickListener(v -> showLogoutConfirmation());
+    String username = user.getDisplayName();
+    if (username == null || username.trim().isEmpty()) {
+        username = user.getEmail() == null
+            ? "User" : user.getEmail().split("@")[0];
     }
+
+    TextView name = text(username, 22, WHITE, true);
+    name.setGravity(Gravity.CENTER);
+    card.addView(name);
+
+    TextView email = text(
+        user.getEmail() == null ? "" : user.getEmail(),
+        14, MUTED, false
+    );
+    email.setGravity(Gravity.CENTER);
+    email.setPadding(0, dp(8), 0, dp(16));
+    card.addView(email);
+
+    TextView verified = text("✓  EMAIL VERIFIED", 13,
+        Color.rgb(45, 140, 90), true);
+    verified.setGravity(Gravity.CENTER);
+    card.addView(verified);
+
+    boolean admin = isCrazyCoinsAdmin(user);
+    if (admin) {
+        TextView adminBadge = text("★  ADMIN ACCOUNT", 13,
+            Color.rgb(160, 112, 30), true);
+        adminBadge.setGravity(Gravity.CENTER);
+        adminBadge.setPadding(0, dp(15), 0, 0);
+        card.addView(adminBadge);
+    }
+
+    content.addView(card, new LinearLayout.LayoutParams(-1, -2));
+
+    TextView section = text("ACCOUNT OPTIONS", 14, MUTED, true);
+    section.setPadding(dp(4), dp(24), 0, dp(10));
+    content.addView(section);
+
+    Button submissions = button("MY SUBMISSIONS");
+    LinearLayout.LayoutParams bp = buttonParams();
+    bp.topMargin = dp(5);
+    content.addView(submissions, bp);
+    submissions.setOnClickListener(v -> showMySubmissions(user));
+
+    if (admin) {
+        Button review = button("ADMIN REVIEW");
+        content.addView(review, buttonParams());
+        review.setOnClickListener(v -> showAdminReview());
+
+        Button allUsers = button("ALL USERS & EARNINGS");
+        content.addView(allUsers, buttonParams());
+        allUsers.setOnClickListener(v -> showAdminUsers());
+    }
+
+    TextView support = text("✉  supportcrazycoins@gmail.com",
+        14, Color.rgb(160, 112, 30), true);
+    support.setGravity(Gravity.CENTER);
+    support.setPadding(0, dp(18), 0, dp(12));
+    content.addView(support);
+    support.setOnClickListener(v -> openCrazyCoinsSupport());
+
+    Button logout = button("LOG OUT");
+    LinearLayout.LayoutParams lp = buttonParams();
+    lp.topMargin = dp(15);
+    content.addView(logout, lp);
+    logout.setOnClickListener(v -> showLogoutConfirmation());
+}
 
 
     private void showAuth() {
@@ -824,6 +869,7 @@ public class MainActivity extends Activity {
 
 
     private void showDashboard(FirebaseUser user) {
+        startNotificationListener(user);
         selectedTab = 0;
         baseScreen();
 
@@ -937,6 +983,33 @@ public class MainActivity extends Activity {
                 balance.setText(String.format("%,d", coins) + "  🪙");
             })
             .addOnFailureListener(e -> balance.setText("0"));
+
+        // PROMO CODE ENTRY
+        LinearLayout promoCard = new LinearLayout(this);
+        promoCard.setOrientation(LinearLayout.VERTICAL);
+        promoCard.setPadding(dp(18), dp(17), dp(18), dp(17));
+        promoCard.setBackground(premiumGlassBackground());
+        promoCard.setElevation(dp(4));
+        promoCard.addView(text("🎁  HAVE A PROMO CODE?", 17,
+            Color.rgb(35, 40, 48), true));
+        TextView promoInfo = text("Enter your code and claim free coins.",
+            13, MUTED, false);
+        promoInfo.setPadding(0, dp(7), 0, dp(12));
+        promoCard.addView(promoInfo);
+        Button claimPromo = button("CLAIM PROMO CODE");
+        promoCard.addView(claimPromo, buttonParams());
+        claimPromo.setOnClickListener(v -> showPromoClaimDialog(user));
+        LinearLayout.LayoutParams promoParams =
+            new LinearLayout.LayoutParams(-1, -2);
+        promoParams.bottomMargin = dp(22);
+        content.addView(promoCard, promoParams);
+
+        TextView support = text("✉  Support: supportcrazycoins@gmail.com",
+            13, Color.rgb(145, 105, 35), true);
+        support.setGravity(Gravity.CENTER);
+        support.setPadding(0, dp(14), 0, dp(14));
+        support.setOnClickListener(v -> openCrazyCoinsSupport());
+        content.addView(support);
 
         // EXPLORE TASKS INTRO
         TextView explore = text("Explore Tasks", 22,
@@ -1535,26 +1608,261 @@ public class MainActivity extends Activity {
     }
 
     private void showMySubmissions(FirebaseUser user) {
-        selectedTab = 3;
-        baseScreen();
-        TextView heading = text("MY SUBMISSIONS", 25, Color.rgb(35,43,57), true);
-        heading.setPadding(0, dp(18), 0, dp(16));
-        content.addView(heading);
+    selectedTab = 3;
+    baseScreen();
 
-        db.collection("submissions")
-            .whereEqualTo("userId", user.getUid())
-            .get()
-            .addOnSuccessListener(snapshot -> {
-                if (snapshot.isEmpty()) {
-                    TextView empty = text("No submissions yet. Complete a task to see your progress here.",
-                        15, Color.rgb(112,119,132), false);
-                    empty.setPadding(dp(12), dp(24), dp(12), dp(24));
-                    content.addView(empty);
-                    return;
+    TextView heading = text("MY SUBMISSIONS", 25, WHITE, true);
+    heading.setPadding(0, dp(18), 0, dp(6));
+    content.addView(heading);
+
+    TextView subtitle = text("Track the progress of your task proofs",
+        14, MUTED, false);
+    subtitle.setPadding(0, 0, 0, dp(16));
+    content.addView(subtitle);
+
+    db.collection("submissions")
+        .whereEqualTo("userId", user.getUid())
+        .get()
+        .addOnSuccessListener(snapshot -> {
+            if (snapshot.isEmpty()) {
+                LinearLayout emptyCard = new LinearLayout(this);
+                emptyCard.setOrientation(LinearLayout.VERTICAL);
+                emptyCard.setGravity(Gravity.CENTER);
+                emptyCard.setPadding(dp(20), dp(28), dp(20), dp(28));
+                emptyCard.setBackground(premiumGlassBackground());
+
+                emptyCard.addView(text("NO SUBMISSIONS YET", 16, WHITE, true));
+                TextView detail = text(
+                    "Complete a task and submit proof to see your progress here.",
+                    14, MUTED, false
+                );
+                detail.setGravity(Gravity.CENTER);
+                detail.setPadding(0, dp(9), 0, 0);
+                emptyCard.addView(detail);
+
+                content.addView(emptyCard,
+                    new LinearLayout.LayoutParams(-1, -2));
+                return;
+            }
+
+            for (com.google.firebase.firestore.DocumentSnapshot doc
+                    : snapshot.getDocuments()) {
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(dp(17), dp(17), dp(17), dp(17));
+                card.setBackground(premiumGlassBackground());
+                card.setElevation(dp(3));
+
+                String taskTitle = doc.getString("taskTitle");
+                card.addView(text(
+                    taskTitle == null ? "Task submission" : taskTitle,
+                    17, WHITE, true
+                ));
+
+                String status = doc.getString("status");
+                String displayStatus = status == null
+                    ? "UNKNOWN" : status.toUpperCase();
+
+                int statusColor = "APPROVED".equals(displayStatus)
+                    ? Color.rgb(35, 160, 95)
+                    : "PENDING".equals(displayStatus)
+                        ? Color.rgb(205, 145, 35)
+                        : "REJECTED".equals(displayStatus)
+                            ? Color.rgb(215, 75, 75) : GOLD;
+
+                TextView statusText = text(
+                    "●  " + displayStatus, 14, statusColor, true
+                );
+                statusText.setPadding(0, dp(10), 0, 0);
+                card.addView(statusText);
+
+                LinearLayout.LayoutParams cp =
+                    new LinearLayout.LayoutParams(-1, -2);
+                cp.topMargin = dp(12);
+                content.addView(card, cp);
+            }
+        })
+        .addOnFailureListener(e ->
+            content.addView(text("Could not load submissions.",
+                14, MUTED, false)));
+
+    Button back = button("BACK TO HOME");
+    LinearLayout.LayoutParams backParams = buttonParams();
+    backParams.topMargin = dp(18);
+    content.addView(back, backParams);
+    back.setOnClickListener(v -> showDashboard(user));
+}
+
+    private LinearLayout premiumActionCard(
+        String icon, String title, String subtitle, Runnable action) {
+    LinearLayout card = new LinearLayout(this);
+    card.setOrientation(LinearLayout.VERTICAL);
+    card.setGravity(Gravity.CENTER);
+    card.setPadding(dp(8), dp(12), dp(8), dp(12));
+    card.setBackground(premiumGlassBackground());
+    card.setElevation(dp(4));
+
+    TextView iconView = text(icon, 27, GOLD, true);
+    iconView.setGravity(Gravity.CENTER);
+    card.addView(iconView);
+
+    TextView titleView = text(title, 13, WHITE, true);
+    titleView.setGravity(Gravity.CENTER);
+    titleView.setPadding(0, dp(7), 0, dp(3));
+    card.addView(titleView);
+
+    TextView subtitleView = text(subtitle, 11, MUTED, false);
+    subtitleView.setGravity(Gravity.CENTER);
+    card.addView(subtitleView);
+
+    card.setOnClickListener(v -> action.run());
+    return card;
+}
+
+private void addPremiumCardRow(
+        LinearLayout parent, LinearLayout first, LinearLayout second) {
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER);
+
+    LinearLayout.LayoutParams a =
+        new LinearLayout.LayoutParams(0, dp(125), 1);
+    a.setMargins(0, dp(5), dp(6), dp(5));
+    row.addView(first, a);
+
+    LinearLayout.LayoutParams b =
+        new LinearLayout.LayoutParams(0, dp(125), 1);
+    b.setMargins(dp(6), dp(5), 0, dp(5));
+    row.addView(second, b);
+
+    parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
+}
+
+private void copyVoucherCode(String code) {
+    if (code == null || code.trim().isEmpty()) {
+        Toast.makeText(this, "Voucher code is unavailable.",
+            Toast.LENGTH_SHORT).show();
+        return;
+    }
+
+    android.content.ClipboardManager clipboard =
+        (android.content.ClipboardManager)
+            getSystemService(CLIPBOARD_SERVICE);
+
+    if (clipboard != null) {
+        clipboard.setPrimaryClip(
+            android.content.ClipData.newPlainText("Voucher code", code.trim())
+        );
+        Toast.makeText(this, "Voucher code copied!",
+            Toast.LENGTH_SHORT).show();
+    } else {
+        Toast.makeText(this, "Could not access clipboard.",
+            Toast.LENGTH_SHORT).show();
+    }
+}
+
+    private void showWallet(FirebaseUser user) {
+    selectedTab = 2;
+    baseScreen();
+
+    TextView heading = text("MY WALLET", 25, WHITE, true);
+    heading.setPadding(0, dp(16), 0, dp(5));
+    content.addView(heading);
+
+    TextView subtitle = text("Your coins, rewards and account activity",
+        14, MUTED, false);
+    subtitle.setPadding(0, 0, 0, dp(17));
+    content.addView(subtitle);
+
+    addPremiumCardRow(content,
+        premiumActionCard("₹", "REDEEM COINS", "Exchange your coins",
+            () -> showWithdrawals(user)),
+        premiumActionCard("🎁", "MY REWARDS", "View voucher codes",
+            () -> showRewards(user)));
+
+    addPremiumCardRow(content,
+        premiumActionCard("🔔", "NOTIFICATIONS", "Updates and messages",
+            () -> showNotifications(user)),
+        premiumActionCard("📋", "MY ACTIVITY", "Track submissions",
+            () -> showMySubmissions(user)));
+
+    TextView historyTitle = text("TRANSACTION HISTORY", 18, WHITE, true);
+    historyTitle.setPadding(0, dp(23), 0, dp(9));
+    content.addView(historyTitle);
+
+    db.collection("transactions")
+        .whereEqualTo("userId", user.getUid())
+        .get()
+        .addOnSuccessListener(snapshot -> {
+            if (snapshot.isEmpty()) {
+                LinearLayout empty = new LinearLayout(this);
+                empty.setPadding(dp(16), dp(19), dp(16), dp(19));
+                empty.setBackground(premiumGlassBackground());
+                empty.addView(text("No transactions yet. Complete tasks to earn coins.",
+                    14, MUTED, false));
+                content.addView(empty,
+                    new LinearLayout.LayoutParams(-1, -2));
+                return;
+            }
+
+            for (com.google.firebase.firestore.DocumentSnapshot doc
+                    : snapshot.getDocuments()) {
+                Object amountValue = doc.get("amount");
+                long amount = amountValue instanceof Number
+                    ? ((Number) amountValue).longValue() : 0;
+                String description = doc.getString("description");
+                if (description == null || description.trim().isEmpty()) {
+                    description = "Task reward";
                 }
 
-                for (com.google.firebase.firestore.DocumentSnapshot doc
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(dp(15), dp(14), dp(15), dp(14));
+                card.setBackground(premiumGlassBackground());
+                card.setElevation(dp(2));
+                card.addView(text(description, 14, WHITE, true));
+                TextView amountText = text("+" + amount + " coins",
+                    16, Color.rgb(35, 150, 95), true);
+                amountText.setPadding(0, dp(6), 0, 0);
+                card.addView(amountText);
+
+                LinearLayout.LayoutParams cp =
+                    new LinearLayout.LayoutParams(-1, -2);
+                cp.topMargin = dp(9);
+                content.addView(card, cp);
+            }
+        })
+        .addOnFailureListener(e ->
+            content.addView(text("Could not load wallet history.",
+                14, MUTED, false)));
+}
+
+
+    private void showAdminUsers() {
+        FirebaseUser admin = auth.getCurrentUser();
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        baseScreen();
+        content.addView(text("ALL USERS", 25, WHITE, true));
+        content.addView(text(
+            "Registered accounts and their coin earnings.",
+            14, MUTED, false));
+
+        db.collection("users").get()
+            .addOnSuccessListener(snapshot -> {
+                content.addView(text(
+                    "TOTAL USERS: " + snapshot.size(),
+                    16, GOLD, true));
+
+                for (com.google.firebase.firestore.DocumentSnapshot d
                         : snapshot.getDocuments()) {
+                    String uid = d.getId();
+                    String username = d.getString("username");
+                    String email = d.getString("email");
+                    Object value = d.get("balance");
+                    long balance = value instanceof Number
+                        ? ((Number) value).longValue() : 0;
+
                     LinearLayout card = new LinearLayout(this);
                     card.setOrientation(LinearLayout.VERTICAL);
                     card.setPadding(dp(16), dp(16), dp(16), dp(16));
@@ -1562,21 +1870,22 @@ public class MainActivity extends Activity {
                     card.setElevation(dp(3));
 
                     card.addView(text(
-                        doc.getString("taskTitle") == null
-                            ? "Task" : doc.getString("taskTitle"),
-                        17, Color.rgb(35,43,57), true));
+                        username == null ? "User" : username,
+                        18, WHITE, true));
 
-                    String status = doc.getString("status");
-                    String displayStatus = status == null ? "UNKNOWN" : status.toUpperCase();
-                    int statusColor = "APPROVED".equals(displayStatus)
-                        ? Color.rgb(35, 190, 110)
-                        : "PENDING".equals(displayStatus)
-                            ? Color.rgb(230, 170, 55)
-                            : "REJECTED".equals(displayStatus)
-                                ? Color.rgb(235, 85, 85) : GOLD;
-                    TextView statusText = text(displayStatus, 14, statusColor, true);
-                    statusText.setPadding(0, dp(10), 0, dp(4));
-                    card.addView(statusText);
+                    card.addView(text(
+                        email == null ? "Email unavailable" : email,
+                        13, MUTED, false));
+
+                    card.addView(text(
+                        "COIN BALANCE: " + balance,
+                        16, GOLD, true));
+
+                    Button history = button("VIEW EARNING HISTORY");
+                    card.addView(history, buttonParams());
+                    history.setOnClickListener(v ->
+                        showAdminUserEarnings(uid,
+                            username == null ? "User" : username));
 
                     LinearLayout.LayoutParams cp =
                         new LinearLayout.LayoutParams(-1, -2);
@@ -1585,68 +1894,377 @@ public class MainActivity extends Activity {
                 }
             })
             .addOnFailureListener(e ->
-                content.addView(text("Could not load submissions.",
+                content.addView(text(
+                    "Could not load users: " + e.getMessage(),
                     14, MUTED, false)));
 
-        Button back = button("BACK TO HOME");
+        Button back = button("BACK TO ADMIN REVIEW");
         content.addView(back, buttonParams());
-        back.setOnClickListener(v -> showDashboard(user));
+        back.setOnClickListener(v -> showAdminReview());
     }
 
-    private void showWallet(FirebaseUser user) {
-        selectedTab = 2;
+    private void showAdminUserEarnings(String uid, String username) {
+        FirebaseUser admin = auth.getCurrentUser();
+        if (!isCrazyCoinsAdmin(admin)) return;
+
         baseScreen();
-        content.addView(text("WALLET HISTORY", 23, WHITE, true));
-
-        Button withdraw = button("REDEEM / WITHDRAW COINS");
-        content.addView(withdraw, buttonParams());
-        withdraw.setOnClickListener(v -> showWithdrawals(user));
-
-        Button rewards = button("MY REWARDS / VOUCHERS");
-        content.addView(rewards, buttonParams());
-        rewards.setOnClickListener(v -> showRewards(user));
-
-        Button notifications = button("NOTIFICATION CENTRE");
-        content.addView(notifications, buttonParams());
-        notifications.setOnClickListener(v -> showNotifications(user));
+        content.addView(text("USER EARNINGS", 24, WHITE, true));
+        content.addView(text(username, 17, GOLD, true));
 
         db.collection("transactions")
-            .whereEqualTo("userId", user.getUid())
+            .whereEqualTo("userId", uid)
             .get()
             .addOnSuccessListener(snapshot -> {
+                long total = 0;
+
+                for (com.google.firebase.firestore.DocumentSnapshot d
+                        : snapshot.getDocuments()) {
+                    Object value = d.get("amount");
+                    if (value instanceof Number) {
+                        total += ((Number) value).longValue();
+                    }
+                }
+
+                content.addView(text(
+                    "TOTAL RECORDED EARNINGS: " + total + " COINS",
+                    16, GOLD, true));
+
                 if (snapshot.isEmpty()) {
-                    content.addView(text("No transactions yet.",
-                        15, MUTED, false));
+                    content.addView(text(
+                        "No earning transactions found.",
+                        14, MUTED, false));
+                }
+
+                for (com.google.firebase.firestore.DocumentSnapshot d
+                        : snapshot.getDocuments()) {
+                    Object value = d.get("amount");
+                    long amount = value instanceof Number
+                        ? ((Number) value).longValue() : 0;
+
+                    String description = d.getString("description");
+                    String type = d.getString("type");
+
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setPadding(dp(14), dp(14), dp(14), dp(14));
+                    card.setBackground(premiumGlassBackground());
+
+                    card.addView(text(
+                        description == null ? "Transaction" : description,
+                        16, WHITE, true));
+
+                    card.addView(text(
+                        "+" + amount + " coins",
+                        15, GOLD, true));
+
+                    card.addView(text(
+                        "Type: " + (type == null ? "Unknown" : type),
+                        12, MUTED, false));
+
+                    LinearLayout.LayoutParams cp =
+                        new LinearLayout.LayoutParams(-1, -2);
+                    cp.topMargin = dp(10);
+                    content.addView(card, cp);
+                }
+            })
+            .addOnFailureListener(e ->
+                content.addView(text(
+                    "Could not load earnings: " + e.getMessage(),
+                    14, MUTED, false)));
+
+        Button back = button("BACK TO USERS");
+        content.addView(back, buttonParams());
+        back.setOnClickListener(v -> showAdminUsers());
+    }
+
+
+    private void openCrazyCoinsSupport() {
+        try {
+            android.content.Intent intent = new android.content.Intent(
+                android.content.Intent.ACTION_SENDTO,
+                android.net.Uri.parse("mailto:supportcrazycoins@gmail.com"));
+            intent.putExtra(android.content.Intent.EXTRA_SUBJECT,
+                "Crazy Coins Support");
+            startActivity(intent);
+        } catch (Exception e) {
+            Toast.makeText(this, "No email app found.",
+                Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void showPromoClaimDialog(FirebaseUser user) {
+        if (user == null) return;
+
+        android.widget.EditText input = new android.widget.EditText(this);
+        input.setSingleLine(true);
+        input.setHint("ENTER PROMO CODE");
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+            | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        input.setPadding(dp(14), dp(12), dp(14), dp(12));
+
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("🎁 Claim Promo Coins")
+            .setMessage("Enter your promo code below.")
+            .setView(input)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("CLAIM", (dialog, which) -> {
+                String code = input.getText().toString()
+                    .trim().toUpperCase(java.util.Locale.ROOT);
+                if (code.isEmpty() || !code.matches("[A-Z0-9_-]{3,30}")) {
+                    Toast.makeText(this, "Enter a valid promo code.",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
+                claimPromoCode(user, code);
+            })
+            .show();
+    }
+
+    private void claimPromoCode(FirebaseUser user, String code) {
+        if (user == null) return;
+
+        com.google.firebase.firestore.DocumentReference promoRef =
+            db.collection("promo_codes").document(code);
+        com.google.firebase.firestore.DocumentReference claimRef =
+            promoRef.collection("claims").document(user.getUid());
+        com.google.firebase.firestore.DocumentReference userRef =
+            db.collection("users").document(user.getUid());
+        com.google.firebase.firestore.DocumentReference ledgerRef =
+            db.collection("transactions").document("promo_" + code + "_" + user.getUid());
+
+        db.runTransaction(transaction -> {
+            com.google.firebase.firestore.DocumentSnapshot promo =
+                transaction.get(promoRef);
+            com.google.firebase.firestore.DocumentSnapshot claim =
+                transaction.get(claimRef);
+            com.google.firebase.firestore.DocumentSnapshot profile =
+                transaction.get(userRef);
+
+            if (!promo.exists())
+                throw new IllegalStateException("Invalid promo code.");
+
+            if (claim.exists())
+                throw new IllegalStateException("You have already claimed this code.");
+
+            if (!Boolean.TRUE.equals(promo.getBoolean("active")))
+                throw new IllegalStateException("This promo code is inactive or expired.");
+
+            if (!profile.exists())
+                throw new IllegalStateException("User profile not found.");
+
+            Object rewardValue = promo.get("rewardCoins");
+            Object maxValue = promo.get("maxClaims");
+            Object usedValue = promo.get("usedCount");
+            Object balanceValue = profile.get("balance");
+
+            long reward = rewardValue instanceof Number
+                ? ((Number) rewardValue).longValue() : 0;
+            long max = maxValue instanceof Number
+                ? ((Number) maxValue).longValue() : 0;
+            long used = usedValue instanceof Number
+                ? ((Number) usedValue).longValue() : 0;
+            long balance = balanceValue instanceof Number
+                ? ((Number) balanceValue).longValue() : 0;
+
+            if (reward <= 0 || reward > 1000000 || max <= 0
+                    || used < 0 || used >= max || balance < 0
+                    || balance > Long.MAX_VALUE - reward) {
+                throw new IllegalStateException("Promo limit reached or promo settings invalid.");
+            }
+
+            Object expiryValue = promo.get("expiresAt");
+            if (expiryValue instanceof com.google.firebase.Timestamp
+                    && ((com.google.firebase.Timestamp) expiryValue)
+                        .toDate().getTime() <= System.currentTimeMillis()) {
+                throw new IllegalStateException("This promo code has expired.");
+            }
+
+            long nextUsed = used + 1;
+            Map<String, Object> claimData = new HashMap<>();
+            claimData.put("userId", user.getUid());
+            claimData.put("code", code);
+            claimData.put("rewardCoins", reward);
+            claimData.put("createdAt", FieldValue.serverTimestamp());
+
+            Map<String, Object> ledger = new HashMap<>();
+            ledger.put("userId", user.getUid());
+            ledger.put("type", "promo");
+            ledger.put("promoCode", code);
+            ledger.put("amount", reward);
+            ledger.put("description", "Promo code: " + code);
+            ledger.put("createdAt", FieldValue.serverTimestamp());
+
+            transaction.set(claimRef, claimData);
+            transaction.update(promoRef,
+                "usedCount", nextUsed,
+                "active", nextUsed < max);
+            transaction.update(userRef, "balance", balance + reward,
+                "lastPromoCode", code);
+            transaction.set(ledgerRef, ledger);
+            return reward;
+        }).addOnSuccessListener(reward -> {
+            Toast.makeText(this, "Success! +" + reward + " coins added.",
+                Toast.LENGTH_LONG).show();
+            showDashboard(user);
+        }).addOnFailureListener(e -> {
+            String message = e.getMessage() == null
+                ? "Please try again." : e.getMessage();
+            Toast.makeText(this, "Promo failed: " + message,
+                Toast.LENGTH_LONG).show();
+        });
+    }
+
+    private void showAdminPromos() {
+        FirebaseUser admin = auth.getCurrentUser();
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        baseScreen();
+        content.addView(text("PROMO CODE MANAGER", 24, WHITE, true));
+
+        Button create = button("+ CREATE PROMO CODE");
+        content.addView(create, buttonParams());
+        create.setOnClickListener(v -> showCreatePromoDialog());
+
+        TextView loading = text("Loading promo codes...", 14, MUTED, false);
+        loading.setPadding(0, dp(15), 0, dp(15));
+        content.addView(loading);
+
+        db.collection("promo_codes").get()
+            .addOnSuccessListener(snapshot -> {
+                content.removeView(loading);
+                if (snapshot.isEmpty()) {
+                    content.addView(text("No promo codes created yet.",
+                        14, MUTED, false));
                     return;
                 }
 
                 for (com.google.firebase.firestore.DocumentSnapshot doc
                         : snapshot.getDocuments()) {
-                    Object amountValue = doc.get("amount");
-                    long amount = amountValue instanceof Number
-                        ? ((Number) amountValue).longValue() : 0;
+                    String code = doc.getId();
+                    long reward = doc.getLong("rewardCoins") == null
+                        ? 0 : doc.getLong("rewardCoins");
+                    long max = doc.getLong("maxClaims") == null
+                        ? 0 : doc.getLong("maxClaims");
+                    long used = doc.getLong("usedCount") == null
+                        ? 0 : doc.getLong("usedCount");
+                    boolean active = Boolean.TRUE.equals(doc.getBoolean("active"));
 
-                    String description = doc.getString("description");
-                    TextView item = text(
-                        "+" + amount + " coins  •  " +
-                        (description == null ? "Reward" : description),
-                        15, WHITE, true);
-                    item.setPadding(dp(14), dp(17), dp(14), dp(17));
-                    item.setBackground(shape(CARD, 14));
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setPadding(dp(16), dp(16), dp(16), dp(16));
+                    card.setBackground(premiumGlassBackground());
+                    card.setElevation(dp(3));
 
-                    LinearLayout.LayoutParams ip =
+                    card.addView(text("🎁  " + code, 19, WHITE, true));
+                    card.addView(text("Reward: " + reward + " coins",
+                        14, MUTED, false));
+                    card.addView(text("Claims: " + used + " / " + max,
+                        14, MUTED, false));
+                    card.addView(text(active ? "● ACTIVE" : "○ INACTIVE",
+                        13, active ? Color.rgb(35, 145, 85) : MUTED, true));
+
+                    Button toggle = button(active ? "DEACTIVATE" : "ACTIVATE");
+                    card.addView(toggle, buttonParams());
+                    toggle.setOnClickListener(v ->
+                        doc.getReference().update("active", !active)
+                            .addOnSuccessListener(x -> showAdminPromos())
+                            .addOnFailureListener(e ->
+                                Toast.makeText(this, "Update failed: "
+                                    + e.getMessage(), Toast.LENGTH_LONG).show()));
+
+                    LinearLayout.LayoutParams params =
                         new LinearLayout.LayoutParams(-1, -2);
-                    ip.topMargin = dp(10);
-                    content.addView(item, ip);
+                    params.topMargin = dp(12);
+                    content.addView(card, params);
                 }
             })
             .addOnFailureListener(e ->
-                content.addView(text("Could not load wallet history.",
-                    14, MUTED, false)));
+                loading.setText("Could not load promo codes: " + e.getMessage()));
+    }
 
-        Button back = button("BACK TO HOME");
-        content.addView(back, buttonParams());
-        back.setOnClickListener(v -> showDashboard(user));
+    private void showCreatePromoDialog() {
+        FirebaseUser admin = auth.getCurrentUser();
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(8), dp(8), dp(8), dp(4));
+
+        android.widget.EditText codeInput = new android.widget.EditText(this);
+        codeInput.setHint("Promo code (e.g. CRAZY50)");
+        codeInput.setSingleLine(true);
+        codeInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+            | android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+
+        android.widget.EditText rewardInput = new android.widget.EditText(this);
+        rewardInput.setHint("Reward coins (e.g. 50)");
+        rewardInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+
+        android.widget.EditText limitInput = new android.widget.EditText(this);
+        limitInput.setHint("Maximum claims (e.g. 50)");
+        limitInput.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+
+        form.addView(codeInput);
+        form.addView(rewardInput);
+        form.addView(limitInput);
+
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Create Promo Code")
+            .setView(form)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("CREATE", (dialog, which) -> {
+                String code = codeInput.getText().toString()
+                    .trim().toUpperCase(java.util.Locale.ROOT);
+                long reward, max;
+                try {
+                    reward = Long.parseLong(rewardInput.getText().toString().trim());
+                    max = Long.parseLong(limitInput.getText().toString().trim());
+                } catch (Exception ex) {
+                    Toast.makeText(this, "Enter valid numbers.",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
+
+                if (!code.matches("[A-Z0-9_-]{3,30}")
+                        || reward <= 0 || reward > 1000000
+                        || max <= 0 || max > 1000000) {
+                    Toast.makeText(this, "Invalid code, reward or claim limit.",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
+
+                com.google.firebase.firestore.DocumentReference ref =
+                    db.collection("promo_codes").document(code);
+
+                ref.get().addOnSuccessListener(existing -> {
+                    if (existing.exists()) {
+                        Toast.makeText(this, "This promo code already exists.",
+                            Toast.LENGTH_LONG).show();
+                        return;
+                    }
+
+                    Map<String, Object> data = new HashMap<>();
+                    data.put("code", code);
+                    data.put("rewardCoins", reward);
+                    data.put("maxClaims", max);
+                    data.put("usedCount", 0L);
+                    data.put("active", true);
+                    data.put("createdAt", FieldValue.serverTimestamp());
+
+                    ref.set(data)
+                        .addOnSuccessListener(x -> {
+                            Toast.makeText(this, "Promo created: " + code,
+                                Toast.LENGTH_LONG).show();
+                            showAdminPromos();
+                        })
+                        .addOnFailureListener(e ->
+                            Toast.makeText(this, "Create failed: "
+                                + e.getMessage(), Toast.LENGTH_LONG).show());
+                }).addOnFailureListener(e ->
+                    Toast.makeText(this, "Could not check code: "
+                        + e.getMessage(), Toast.LENGTH_LONG).show());
+            })
+            .show();
     }
 
     private void showAdminReview() {
@@ -1666,6 +2284,14 @@ public class MainActivity extends Activity {
         Button createTask = button("+ CREATE NEW TASK");
         content.addView(createTask, buttonParams());
         createTask.setOnClickListener(v -> showTaskEditor(null));
+
+        Button usersButton = button("ALL USERS & EARNINGS");
+        content.addView(usersButton, buttonParams());
+        usersButton.setOnClickListener(v -> showAdminUsers());
+
+        Button promoButton = button("🎁  PROMO CODE MANAGER");
+        content.addView(promoButton, buttonParams());
+        promoButton.setOnClickListener(v -> showAdminPromos());
 
         loadAdminTasks();
         loadWithdrawalRequests();
@@ -2057,6 +2683,197 @@ public class MainActivity extends Activity {
         db.collection("notifications").add(n);
     }
 
+
+
+    private void startNotificationListener(FirebaseUser user) {
+        if (user == null || !user.isEmailVerified()
+                || isCrazyCoinsAdmin(user)
+                || notificationListener != null) {
+            return;
+        }
+
+        notificationListener = db.collection("notifications")
+            .whereEqualTo("userId", user.getUid())
+            .addSnapshotListener((snapshot, error) -> {
+                if (error != null || snapshot == null
+                        || isFinishing() || isDestroyed()) {
+                    return;
+                }
+
+                for (com.google.firebase.firestore.DocumentSnapshot d
+                        : snapshot.getDocuments()) {
+                    String type = d.getString("type");
+                    boolean read = Boolean.TRUE.equals(d.getBoolean("read"));
+
+                    if (!read && ("voucher_ready".equals(type)
+                            || "broadcast".equals(type))
+                            && popupSeenIds.add(d.getId())) {
+                        popupQueue.add(d);
+                    }
+                }
+
+                showNextQueuedNotificationPopup();
+            });
+    }
+
+    private void showNextQueuedNotificationPopup() {
+        if (popupShowing || popupQueue.isEmpty()
+                || isFinishing() || isDestroyed()) {
+            return;
+        }
+
+        com.google.firebase.firestore.DocumentSnapshot d =
+            popupQueue.remove(0);
+
+        popupShowing = true;
+
+        android.app.AlertDialog dialog =
+            new android.app.AlertDialog.Builder(this)
+                .setTitle(d.getString("title") == null
+                    ? "Crazy Coins" : d.getString("title"))
+                .setMessage(d.getString("message") == null
+                    ? "" : d.getString("message"))
+                .setCancelable(false)
+                .setPositiveButton("GOT IT", null)
+                .setNegativeButton("LATER", null)
+                .create();
+
+        dialog.setOnShowListener(unused -> {
+            dialog.getButton(-1).setOnClickListener(v -> {
+                dialog.getButton(-1).setEnabled(false);
+                d.getReference().update("read", true)
+                    .addOnCompleteListener(task -> {
+                        popupShowing = false;
+                        dialog.dismiss();
+                        showNextQueuedNotificationPopup();
+                    });
+            });
+
+            dialog.getButton(-2).setOnClickListener(v -> {
+                popupShowing = false;
+                dialog.dismiss();
+                showNextQueuedNotificationPopup();
+            });
+        });
+
+        dialog.show();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        FirebaseUser user = auth == null ? null : auth.getCurrentUser();
+        startNotificationListener(user);
+    }
+
+    @Override
+    protected void onStop() {
+        if (notificationListener != null) {
+            notificationListener.remove();
+            notificationListener = null;
+        }
+
+        popupQueue.clear();
+        popupSeenIds.clear();
+        popupShowing = false;
+
+        super.onStop();
+    }
+
+    private void showBroadcastDialog(FirebaseUser admin) {
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(8), dp(8), dp(8), dp(4));
+
+        EditText titleInput = new EditText(this);
+        titleInput.setSingleLine(true);
+        titleInput.setHint("Notification title");
+
+        EditText messageInput = new EditText(this);
+        messageInput.setHint("Write message for all users");
+        messageInput.setMinLines(3);
+        messageInput.setGravity(Gravity.TOP);
+
+        form.addView(titleInput);
+        form.addView(messageInput);
+
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("Broadcast to all users")
+            .setView(form)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("SEND TO ALL", (dialog, which) -> {
+                String title = titleInput.getText().toString().trim();
+                String msg = messageInput.getText().toString().trim();
+
+                if (title.isEmpty() || msg.isEmpty()
+                        || title.length() > 100 || msg.length() > 1000) {
+                    Toast.makeText(this,
+                        "Enter a valid title and message (max 1000 characters).",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
+                sendBroadcastToAllUsers(admin, title, msg);
+            })
+            .show();
+    }
+
+    private void sendBroadcastToAllUsers(
+            FirebaseUser admin, String title, String msg) {
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        db.collection("users").get()
+            .addOnSuccessListener(snapshot -> {
+                if (snapshot.isEmpty()) {
+                    Toast.makeText(this, "No users found.",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
+                List<com.google.firebase.firestore.DocumentSnapshot> users =
+                    snapshot.getDocuments();
+                sendBroadcastChunk(users, 0, title, msg);
+            })
+            .addOnFailureListener(e ->
+                Toast.makeText(this, "Could not load users: "
+                    + e.getMessage(), Toast.LENGTH_LONG).show());
+    }
+
+    private void sendBroadcastChunk(
+            List<com.google.firebase.firestore.DocumentSnapshot> users,
+            int start, String title, String msg) {
+        if (start >= users.size()) {
+            Toast.makeText(this, "Broadcast sent to " + users.size()
+                + " users.", Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        int end = Math.min(start + 450, users.size());
+        com.google.firebase.firestore.WriteBatch batch = db.batch();
+
+        for (int i = start; i < end; i++) {
+            String uid = users.get(i).getId();
+            com.google.firebase.firestore.DocumentReference ref =
+                db.collection("notifications").document();
+
+            Map<String, Object> n = new HashMap<>();
+            n.put("userId", uid);
+            n.put("type", "broadcast");
+            n.put("title", title);
+            n.put("message", msg);
+            n.put("read", false);
+            n.put("createdAt", FieldValue.serverTimestamp());
+            batch.set(ref, n);
+        }
+
+        batch.commit()
+            .addOnSuccessListener(unused ->
+                sendBroadcastChunk(users, end, title, msg))
+            .addOnFailureListener(e ->
+                Toast.makeText(this, "Broadcast failed: "
+                    + e.getMessage(), Toast.LENGTH_LONG).show());
+    }
+
     private void showNotifications(FirebaseUser user) {
         if (user == null) return;
         baseScreen();
@@ -2068,6 +2885,27 @@ public class MainActivity extends Activity {
             TextView adminAlerts = text("ADMIN ALERTS", 17, Color.rgb(157,113,38), true);
             adminAlerts.setPadding(0, dp(8), 0, dp(12));
             content.addView(adminAlerts);
+
+            LinearLayout broadcastCard = new LinearLayout(this);
+            broadcastCard.setOrientation(LinearLayout.VERTICAL);
+            broadcastCard.setPadding(dp(16), dp(15), dp(16), dp(15));
+            broadcastCard.setBackground(premiumGlassBackground());
+            broadcastCard.setElevation(dp(3));
+            broadcastCard.addView(text("SEND MESSAGE TO ALL USERS",
+                16, Color.rgb(35,43,57), true));
+            broadcastCard.addView(text(
+                "Users will see a popup when they open the app.",
+                13, MUTED, false));
+
+            Button broadcastButton = button("CREATE BROADCAST");
+            broadcastCard.addView(broadcastButton, buttonParams());
+            broadcastButton.setOnClickListener(v ->
+                showBroadcastDialog(user));
+
+            LinearLayout.LayoutParams broadcastParams =
+                new LinearLayout.LayoutParams(-1, -2);
+            broadcastParams.bottomMargin = dp(16);
+            content.addView(broadcastCard, broadcastParams);
 
             db.collection("submissions")
                 .whereEqualTo("status", "pending")
@@ -2128,10 +2966,6 @@ public class MainActivity extends Activity {
                             messageText == null ? "" : messageText,
                             14, Color.rgb(65,73,87), false));
 
-                        if (!read) {
-                            d.getReference().update("read", true);
-                        }
-
                         LinearLayout.LayoutParams lp =
                             new LinearLayout.LayoutParams(-1, -2);
                         lp.topMargin = dp(10);
@@ -2150,64 +2984,118 @@ public class MainActivity extends Activity {
 
     // 200 coins = ₹1. Request is only charged when admin delivers a voucher.
     private void showWithdrawals(FirebaseUser user) {
-        baseScreen();
-        content.addView(text("REDEEM COINS", 23, WHITE, true));
-        content.addView(text(
-            "200 coins = ₹1. Coins are deducted only when your voucher is delivered.",
-            14, MUTED, false));
+    selectedTab = 2;
+    baseScreen();
 
-        Button request = button("CREATE WITHDRAWAL REQUEST");
-        content.addView(request, buttonParams());
-        request.setOnClickListener(v -> {
-            String[] amounts = {
-                "₹10  •  2,000 coins",
-                "₹20  •  4,000 coins",
-                "₹50  •  10,000 coins"
-            };
-            new android.app.AlertDialog.Builder(this)
-                .setTitle("Choose amount")
-                .setItems(amounts, (dialog, which) -> {
-                    final int rupees = which == 0 ? 10 : which == 1 ? 20 : 50;
-                    final long coins = rupees * 200L;
+    TextView heading = text("REDEEM COINS", 25, WHITE, true);
+    heading.setPadding(0, dp(18), 0, dp(5));
+    content.addView(heading);
 
-                    String[] providers = {"Google Play", "Amazon Pay"};
-                    new android.app.AlertDialog.Builder(this)
-                        .setTitle("Choose voucher type")
-                        .setItems(providers, (d, providerIndex) ->
-                            createWithdrawalRequest(user, rupees, coins,
-                                providers[providerIndex]))
-                        .show();
-                })
-                .show();
-        });
+    TextView rate = text("200 coins = ₹1", 17, GOLD, true);
+    rate.setPadding(0, dp(5), 0, dp(5));
+    content.addView(rate);
 
-        content.addView(text("MY WITHDRAWAL REQUESTS", 18, GOLD, true));
-        db.collection("withdrawals")
-            .whereEqualTo("userId", user.getUid())
-            .get()
-            .addOnSuccessListener(snapshot -> {
-                if (snapshot.isEmpty()) {
-                    content.addView(text("No withdrawal requests yet.",
-                        14, MUTED, false));
-                    return;
-                }
-                for (com.google.firebase.firestore.DocumentSnapshot d
-                        : snapshot.getDocuments()) {
-                    String status = d.getString("status");
-                    Object amount = d.get("amount");
-                    Object coins = d.get("coins");
-                    content.addView(text(
-                        "₹" + amount + " • " + coins + " coins • "
-                            + d.getString("voucherType")
-                            + "\nStatus: " + status,
-                        14, WHITE, true));
-                }
+    TextView info = text(
+        "Choose a voucher amount and provider. Your request will be sent for admin processing.",
+        13, MUTED, false);
+    info.setPadding(0, 0, 0, dp(18));
+    content.addView(info);
+
+    LinearLayout row = new LinearLayout(this);
+    row.setOrientation(LinearLayout.HORIZONTAL);
+    row.setGravity(Gravity.CENTER);
+
+    int[] rupees = {10, 20, 50};
+    long[] coins = {2000L, 4000L, 10000L};
+
+    for (int i = 0; i < rupees.length; i++) {
+        final int amount = rupees[i];
+        final long coinAmount = coins[i];
+
+        LinearLayout option = premiumActionCard(
+            "₹" + amount,
+            "REDEEM",
+            String.format(java.util.Locale.US, "%,d coins", coinAmount),
+            () -> {
+                String[] providers = {"Google Play", "Amazon Pay"};
+                new android.app.AlertDialog.Builder(this)
+                    .setTitle("Choose voucher type")
+                    .setItems(providers, (dialog, which) ->
+                        createWithdrawalRequest(
+                            user, amount, coinAmount, providers[which]))
+                    .show();
             });
 
-        Button back = button("BACK TO WALLET");
-        content.addView(back, buttonParams());
-        back.setOnClickListener(v -> showWallet(user));
+        LinearLayout.LayoutParams op =
+            new LinearLayout.LayoutParams(0, dp(125), 1);
+        op.setMargins(dp(3), dp(4), dp(3), dp(4));
+        row.addView(option, op);
     }
+
+    content.addView(row, new LinearLayout.LayoutParams(-1, -2));
+
+    TextView history = text("MY WITHDRAWAL REQUESTS", 17, WHITE, true);
+    history.setPadding(0, dp(24), 0, dp(9));
+    content.addView(history);
+
+    db.collection("withdrawals")
+        .whereEqualTo("userId", user.getUid())
+        .get()
+        .addOnSuccessListener(snapshot -> {
+            if (snapshot.isEmpty()) {
+                content.addView(text("No withdrawal requests yet.",
+                    14, MUTED, false));
+                return;
+            }
+
+            for (com.google.firebase.firestore.DocumentSnapshot d
+                    : snapshot.getDocuments()) {
+                String status = d.getString("status");
+                String provider = d.getString("voucherType");
+                Object amount = d.get("amount");
+                Object coinValue = d.get("coins");
+
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(dp(15), dp(14), dp(15), dp(14));
+                card.setBackground(premiumGlassBackground());
+
+                card.addView(text(
+                    (provider == null ? "Voucher" : provider)
+                        + " • ₹" + amount,
+                    15, WHITE, true));
+                card.addView(text(
+                    String.valueOf(coinValue) + " coins",
+                    13, MUTED, false));
+
+                String state = status == null ? "UNKNOWN" : status.toUpperCase();
+                int stateColor = "DELIVERED".equals(state)
+                    ? Color.rgb(35, 150, 95)
+                    : "PENDING".equals(state)
+                        ? Color.rgb(205, 145, 35)
+                        : "REJECTED".equals(state)
+                            ? Color.rgb(215, 75, 75) : MUTED;
+
+                TextView stateText = text("●  " + state, 13, stateColor, true);
+                stateText.setPadding(0, dp(8), 0, 0);
+                card.addView(stateText);
+
+                LinearLayout.LayoutParams cp =
+                    new LinearLayout.LayoutParams(-1, -2);
+                cp.topMargin = dp(10);
+                content.addView(card, cp);
+            }
+        })
+        .addOnFailureListener(e ->
+            content.addView(text("Could not load withdrawal requests.",
+                14, MUTED, false)));
+
+    Button back = button("BACK TO WALLET");
+    LinearLayout.LayoutParams bp = buttonParams();
+    bp.topMargin = dp(17);
+    content.addView(back, bp);
+    back.setOnClickListener(v -> showWallet(user));
+}
 
     private void createWithdrawalRequest(FirebaseUser user, int rupees,
                                          long coins, String provider) {
@@ -2268,51 +3156,101 @@ public class MainActivity extends Activity {
     }
 
     private void showRewards(FirebaseUser user) {
-        baseScreen();
-        content.addView(text("MY REWARDS", 23, WHITE, true));
+    selectedTab = 2;
+    baseScreen();
 
-        db.collection("user_vouchers")
-            .whereEqualTo("userId", user.getUid())
-            .get()
-            .addOnSuccessListener(snapshot -> {
-                if (snapshot.isEmpty()) {
-                    content.addView(text("No vouchers delivered yet.",
-                        15, MUTED, false));
-                    return;
-                }
+    TextView heading = text("MY REWARDS", 25, WHITE, true);
+    heading.setPadding(0, dp(18), 0, dp(5));
+    content.addView(heading);
 
-                for (com.google.firebase.firestore.DocumentSnapshot d
-                        : snapshot.getDocuments()) {
-                    LinearLayout card = new LinearLayout(this);
-                    card.setOrientation(LinearLayout.VERTICAL);
-                    card.setPadding(dp(16), dp(16), dp(16), dp(16));
-                    card.setBackground(premiumGlassBackground());
+    TextView subtitle = text("Your delivered vouchers are stored here",
+        14, MUTED, false);
+    subtitle.setPadding(0, 0, 0, dp(15));
+    content.addView(subtitle);
 
-                    card.addView(text(
-                        d.getString("voucherType") == null
-                            ? "Voucher" : d.getString("voucherType"),
-                        17, GOLD, true));
-                    card.addView(text(
-                        "Value: ₹" + d.get("amount"),
-                        14, WHITE, true));
-                    card.addView(text(
-                        "Voucher code: " + d.getString("code"),
-                        16, WHITE, true));
+    db.collection("user_vouchers")
+        .whereEqualTo("userId", user.getUid())
+        .get()
+        .addOnSuccessListener(snapshot -> {
+            if (snapshot.isEmpty()) {
+                LinearLayout empty = new LinearLayout(this);
+                empty.setOrientation(LinearLayout.VERTICAL);
+                empty.setGravity(Gravity.CENTER);
+                empty.setPadding(dp(20), dp(28), dp(20), dp(28));
+                empty.setBackground(premiumGlassBackground());
+                empty.addView(text("🎁", 34, GOLD, true));
+                TextView emptyTitle = text("NO VOUCHERS YET", 16, WHITE, true);
+                emptyTitle.setPadding(0, dp(10), 0, dp(5));
+                empty.addView(emptyTitle);
+                TextView emptyMessage = text(
+                    "Your delivered vouchers will appear here.",
+                    13, MUTED, false);
+                emptyMessage.setGravity(Gravity.CENTER);
+                empty.addView(emptyMessage);
+                content.addView(empty,
+                    new LinearLayout.LayoutParams(-1, -2));
+                return;
+            }
 
-                    LinearLayout.LayoutParams lp =
-                        new LinearLayout.LayoutParams(-1, -2);
-                    lp.topMargin = dp(12);
-                    content.addView(card, lp);
-                }
-            })
-            .addOnFailureListener(e ->
-                content.addView(text("Could not load rewards: " + e.getMessage(),
-                    14, MUTED, false)));
+            for (com.google.firebase.firestore.DocumentSnapshot d
+                    : snapshot.getDocuments()) {
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(dp(17), dp(17), dp(17), dp(17));
+                card.setBackground(premiumGlassBackground());
+                card.setElevation(dp(4));
 
-        Button back = button("BACK TO WALLET");
-        content.addView(back, buttonParams());
-        back.setOnClickListener(v -> showWallet(user));
-    }
+                String provider = d.getString("voucherType");
+                if (provider == null) provider = "Voucher";
+
+                Object amount = d.get("amount");
+                String code = d.getString("code");
+
+                TextView providerText = text(provider.toUpperCase(),
+                    17, GOLD, true);
+                card.addView(providerText);
+
+                TextView valueText = text("Voucher value: ₹" + amount,
+                    14, WHITE, true);
+                valueText.setPadding(0, dp(6), 0, dp(13));
+                card.addView(valueText);
+
+                TextView codeLabel = text("YOUR REDEEM CODE", 11, MUTED, true);
+                card.addView(codeLabel);
+
+                TextView codeText = text(
+                    code == null || code.trim().isEmpty()
+                        ? "Code unavailable" : code,
+                    16, WHITE, true);
+                codeText.setPadding(dp(12), dp(13), dp(12), dp(13));
+                codeText.setBackground(shape(Color.rgb(242, 238, 228), 12));
+                codeText.setGravity(Gravity.CENTER);
+                card.addView(codeText);
+
+                codeText.setOnClickListener(v -> copyVoucherCode(code));
+
+                Button copy = button("COPY CODE");
+                LinearLayout.LayoutParams copyParams = buttonParams();
+                copyParams.topMargin = dp(10);
+                card.addView(copy, copyParams);
+                copy.setOnClickListener(v -> copyVoucherCode(code));
+
+                LinearLayout.LayoutParams cp =
+                    new LinearLayout.LayoutParams(-1, -2);
+                cp.topMargin = dp(13);
+                content.addView(card, cp);
+            }
+        })
+        .addOnFailureListener(e ->
+            content.addView(text("Could not load rewards: " + e.getMessage(),
+                14, MUTED, false)));
+
+    Button back = button("BACK TO WALLET");
+    LinearLayout.LayoutParams bp = buttonParams();
+    bp.topMargin = dp(17);
+    content.addView(back, bp);
+    back.setOnClickListener(v -> showWallet(user));
+}
 
     // Admin-only queue. Voucher codes are entered manually by the admin.
     private void loadWithdrawalRequests() {
