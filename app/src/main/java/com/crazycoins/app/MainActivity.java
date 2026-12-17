@@ -2108,9 +2108,13 @@ private void copyVoucherCode(String code) {
             showDashboard(user);
         }).addOnFailureListener(e -> {
             String message = e.getMessage() == null
-                ? "Please try again." : e.getMessage();
-            Toast.makeText(this, "Promo failed: " + message,
-                Toast.LENGTH_LONG).show();
+                ? e.toString() : e.getMessage();
+
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("Promo Claim Failed")
+                .setMessage(message)
+                .setPositiveButton("OK", null)
+                .show();
         });
     }
 
