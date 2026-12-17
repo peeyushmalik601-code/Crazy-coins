@@ -676,6 +676,7 @@ public class MainActivity extends Activity {
                 profile.put("username", name);
                 profile.put("email", user.getEmail());
                 profile.put("createdAt", FieldValue.serverTimestamp());
+                profile.put("balance", 0L);
 
                 String uid = user.getUid();
 
@@ -833,6 +834,7 @@ public class MainActivity extends Activity {
                 profile.put("username", username);
                 profile.put("email", user.getEmail());
                 profile.put("createdAt", FieldValue.serverTimestamp());
+                profile.put("balance", 0L);
 
                 db.collection("users").document(uid).set(profile)
                     .addOnSuccessListener(v -> showDashboard(user))
