@@ -2025,103 +2025,59 @@ private void copyVoucherCode(String code) {
     private void claimPromoCode(FirebaseUser user, String code) {
         if (user == null) return;
 
-        com.google.firebase.firestore.DocumentReference promoRef =
-            db.collection("promo_codes").document(code);
-        com.google.firebase.firestore.DocumentReference claimRef =
-            promoRef.collection("claims").document(user.getUid());
-        com.google.firebase.firestore.DocumentReference userRef =
-            db.collection("users").document(user.getUid());
-        com.google.firebase.firestore.DocumentReference ledgerRef =
-            db.collection("transactions").document("promo_" + code + "_" + user.getUid());
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("code", code);
 
-        db.runTransaction(transaction -> {
-            com.google.firebase.firestore.DocumentSnapshot promo =
-                transaction.get(promoRef);
-            com.google.firebase.firestore.DocumentSnapshot claim =
-                transaction.get(claimRef);
-            com.google.firebase.firestore.DocumentSnapshot profile =
-                transaction.get(userRef);
+        com.google.firebase.functions.FirebaseFunctions
+            .getInstance()
+            .getHttpsCallable("claimPromoCode")
+            .call(payload)
+            .addOnSuccessListener(result -> {
+                Object raw = result.getData();
 
-            if (!promo.exists())
-                throw new IllegalStateException("Invalid promo code.");
+                if (!(raw instanceof Map)) {
+                    Toast.makeText(this,
+                        "Invalid server response.",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
 
-            if (claim.exists())
-                throw new IllegalStateException("You have already claimed this code.");
+                Map<?, ?> response = (Map<?, ?>) raw;
+                Object rewardValue = response.get("rewardCoins");
 
-            if (!Boolean.TRUE.equals(promo.getBoolean("active")))
-                throw new IllegalStateException("This promo code is inactive or expired.");
+                if (!(rewardValue instanceof Number)) {
+                    Toast.makeText(this,
+                        "Invalid reward response.",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
 
-            if (!profile.exists())
-                throw new IllegalStateException("User profile not found.");
+                long reward = ((Number) rewardValue).longValue();
 
-            Object rewardValue = promo.get("rewardCoins");
-            Object maxValue = promo.get("maxClaims");
-            Object usedValue = promo.get("usedCount");
-            Object balanceValue = profile.get("balance");
+                Toast.makeText(this,
+                    "Success! +" + reward + " coins added.",
+                    Toast.LENGTH_LONG).show();
 
-            long reward = rewardValue instanceof Number
-                ? ((Number) rewardValue).longValue() : 0;
-            long max = maxValue instanceof Number
-                ? ((Number) maxValue).longValue() : 0;
-            long used = usedValue instanceof Number
-                ? ((Number) usedValue).longValue() : 0;
-            long balance = balanceValue instanceof Number
-                ? ((Number) balanceValue).longValue() : 0;
+                showDashboard(user);
+            })
+            .addOnFailureListener(e -> {
+                String message = e.getMessage() == null
+                    ? "Please try again."
+                    : e.getMessage();
 
-            if (reward <= 0 || reward > 1000000 || max <= 0
-                    || used < 0 || used >= max || balance < 0
-                    || balance > Long.MAX_VALUE - reward) {
-                throw new IllegalStateException("Promo limit reached or promo settings invalid.");
-            }
+                String errorCode =
+                    e instanceof com.google.firebase.functions.FirebaseFunctionsException
+                    ? ((com.google.firebase.functions.FirebaseFunctionsException) e)
+                        .getCode().name()
+                    : e.getClass().getSimpleName();
 
-            Object expiryValue = promo.get("expiresAt");
-            if (expiryValue instanceof com.google.firebase.Timestamp
-                    && ((com.google.firebase.Timestamp) expiryValue)
-                        .toDate().getTime() <= System.currentTimeMillis()) {
-                throw new IllegalStateException("This promo code has expired.");
-            }
-
-            long nextUsed = used + 1;
-            Map<String, Object> claimData = new HashMap<>();
-            claimData.put("userId", user.getUid());
-            claimData.put("code", code);
-            claimData.put("rewardCoins", reward);
-            claimData.put("createdAt", FieldValue.serverTimestamp());
-
-            Map<String, Object> ledger = new HashMap<>();
-            ledger.put("userId", user.getUid());
-            ledger.put("type", "promo");
-            ledger.put("promoCode", code);
-            ledger.put("amount", reward);
-            ledger.put("description", "Promo code: " + code);
-            ledger.put("createdAt", FieldValue.serverTimestamp());
-
-            transaction.set(claimRef, claimData);
-            transaction.update(promoRef,
-                "usedCount", nextUsed,
-                "active", nextUsed < max);
-            transaction.update(userRef, "balance", balance + reward,
-                "lastPromoCode", code);
-            transaction.set(ledgerRef, ledger);
-            return reward;
-        }).addOnSuccessListener(reward -> {
-            Toast.makeText(this, "Success! +" + reward + " coins added.",
-                Toast.LENGTH_LONG).show();
-            showDashboard(user);
-        }).addOnFailureListener(e -> {
-            String message = e.getMessage() == null
-                ? e.toString() : e.getMessage();
-
-            String errorCode = e instanceof com.google.firebase.firestore.FirebaseFirestoreException
-                ? ((com.google.firebase.firestore.FirebaseFirestoreException) e).getCode().name()
-                : e.getClass().getSimpleName();
-
-            new android.app.AlertDialog.Builder(this)
-                .setTitle("Promo Claim Failed")
-                .setMessage("Error Code: " + errorCode + "\n\nDetails: " + message)
-                .setPositiveButton("OK", null)
-                .show();
-        });
+                new android.app.AlertDialog.Builder(this)
+                    .setTitle("Promo Claim Failed")
+                    .setMessage("Error Code: " + errorCode
+                        + "\n\nDetails: " + message)
+                    .setPositiveButton("OK", null)
+                    .show();
+            });
     }
 
     private void showAdminPromos() {
