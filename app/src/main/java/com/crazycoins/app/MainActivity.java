@@ -2112,9 +2112,13 @@ private void copyVoucherCode(String code) {
             String message = e.getMessage() == null
                 ? e.toString() : e.getMessage();
 
+            String errorCode = e instanceof com.google.firebase.firestore.FirebaseFirestoreException
+                ? ((com.google.firebase.firestore.FirebaseFirestoreException) e).getCode().name()
+                : e.getClass().getSimpleName();
+
             new android.app.AlertDialog.Builder(this)
                 .setTitle("Promo Claim Failed")
-                .setMessage(message)
+                .setMessage("Error Code: " + errorCode + "\n\nDetails: " + message)
                 .setPositiveButton("OK", null)
                 .show();
         });
