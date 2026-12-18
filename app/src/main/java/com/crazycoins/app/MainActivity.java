@@ -580,7 +580,8 @@ public class MainActivity extends Activity {
                 android.content.Intent.ACTION_VIEW,
                 android.net.Uri.parse(url)));
         } catch (Exception e) {
-            toast("Could not open page");
+            Toast.makeText(this, "Could not open page",
+                    Toast.LENGTH_SHORT).show();
         }
     }
 
