@@ -3130,7 +3130,6 @@ private void copyVoucherCode(String code) {
                 .addOnFailureListener(e ->
                     content.addView(text("Could not load notifications: "
                         + e.getMessage(), 13, MUTED, false)));
-        }
 
         Button back = button("BACK");
         content.addView(back, buttonParams());
