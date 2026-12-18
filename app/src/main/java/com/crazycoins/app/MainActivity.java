@@ -18,6 +18,7 @@ import com.google.firebase.auth.GoogleAuthProvider;
 import com.google.firebase.firestore.FirebaseFirestore;
 import com.google.firebase.firestore.FieldValue;
 import com.google.firebase.firestore.ListenerRegistration;
+import com.google.firebase.firestore.DocumentSnapshot;
 
 import android.os.CancellationSignal;
 import androidx.core.content.ContextCompat;
@@ -386,7 +387,7 @@ public class MainActivity extends Activity {
                     taskCard.addView(statusLabel);
 
                     Button submit = button("SUBMIT PROOF");
-                    applyTaskStatus(user, task.getId(), statusLabel, submit);
+                    applyTaskStatus(user, task.getId(), statusLabel, submit, taskCard);
                     LinearLayout.LayoutParams submitParams = buttonParams();
                     submitParams.topMargin = dp(10);
                     taskCard.addView(submit, submitParams);
@@ -408,7 +409,7 @@ public class MainActivity extends Activity {
     }
 
     private void applyTaskStatus(FirebaseUser user, String taskId,
-            TextView statusLabel, Button submitButton) {
+            TextView statusLabel, Button submitButton, LinearLayout taskCard) {
 
         db.collection("submissions")
             .whereEqualTo("userId", user.getUid())
@@ -436,11 +437,13 @@ public class MainActivity extends Activity {
                     statusLabel.setText("PENDING - WAITING FOR ADMIN");
                     statusLabel.setTextColor(Color.rgb(190, 125, 20));
                     submitButton.setText("PENDING REVIEW");
+                    submitButton.setBackgroundColor(android.graphics.Color.rgb(220, 45, 60));
                     submitButton.setEnabled(false);
                 } else if ("approved".equals(foundStatus)) {
                     statusLabel.setText("APPROVED - REWARD CREDITED");
                     statusLabel.setTextColor(Color.rgb(35, 160, 95));
                     submitButton.setText("APPROVED");
+                    taskCard.setBackgroundColor(android.graphics.Color.rgb(220, 255, 228));
                     submitButton.setEnabled(false);
                 } else if ("rejected".equals(foundStatus)) {
                     statusLabel.setText("REJECTED - YOU CAN TRY AGAIN");
@@ -520,6 +523,31 @@ public class MainActivity extends Activity {
     verified.setGravity(Gravity.CENTER);
     card.addView(verified);
 
+    content.addView(card, new LinearLayout.LayoutParams(-1, -2));
+
+    TextView accountTitle = text("ACCOUNT DETAILS", 17, GOLD, true);
+    accountTitle.setPadding(dp(4), dp(20), 0, dp(8));
+    content.addView(accountTitle);
+
+    LinearLayout details = new LinearLayout(this);
+    details.setOrientation(LinearLayout.VERTICAL);
+    details.setPadding(dp(16), dp(15), dp(16), dp(15));
+    details.setBackground(premiumGlassBackground());
+    details.addView(text("Username: " + username, 14, WHITE, true));
+    details.addView(text("Email: " +
+        (user.getEmail() == null ? "Not available" : user.getEmail()),
+        14, MUTED, false));
+    details.addView(text("Account ID: " + user.getUid(), 12, MUTED, false));
+    content.addView(details, new LinearLayout.LayoutParams(-1, -2));
+
+    Button privacy = button("PRIVACY POLICY");
+    content.addView(privacy, buttonParams());
+    privacy.setOnClickListener(v -> openLegalPage("privacy"));
+
+    Button terms = button("TERMS & CONDITIONS");
+    content.addView(terms, buttonParams());
+    terms.setOnClickListener(v -> openLegalPage("terms"));
+
     boolean admin = isCrazyCoinsAdmin(user);
 
     if (admin) {
@@ -542,6 +570,19 @@ public class MainActivity extends Activity {
     logout.setOnClickListener(v -> showLogoutConfirmation());
 }
 
+
+    private void openLegalPage(String page) {
+        String url = page.equals("privacy")
+            ? "https://crazy-coins.vercel.app/privacy"
+            : "https://crazy-coins.vercel.app/terms";
+        try {
+            startActivity(new android.content.Intent(
+                android.content.Intent.ACTION_VIEW,
+                android.net.Uri.parse(url)));
+        } catch (Exception e) {
+            toast("Could not open page");
+        }
+    }
 
     private void showAuth() {
         currentScreen = "auth";
@@ -1267,7 +1308,7 @@ public class MainActivity extends Activity {
                     taskButtons.addView(submitProofButton, proofParams);
 
                     applyTaskStatus(
-                        user, task.getId(), statusLabel, submitProofButton);
+                        user, task.getId(), statusLabel, submitProofButton, taskCard);
 
                     submitProofButton.setOnClickListener(v ->
                         chooseScreenshot(
@@ -2516,10 +2557,11 @@ private void copyVoucherCode(String code) {
                     card.setPadding(dp(14), dp(14), dp(14), dp(14));
                     card.setBackground(premiumGlassBackground());
 
-                    card.addView(text("User: " + uid
-                        + "\nAmount: ₹" + d.get("amount")
-                        + "\nCoins: " + d.get("coins"),
-                        14, WHITE, true));
+                    TextView userLabel = text("User: " + uid, 14, WHITE, true);
+                    card.addView(userLabel);
+                    loadWithdrawalUsername(uid, userLabel);
+                    card.addView(text("Amount: ₹" + d.get("amount")
+                        + "\nCoins: " + d.get("coins"), 14, WHITE, true));
 
                     Button deliver = button("ENTER CODE & DELIVER");
                     card.addView(deliver, buttonParams());
@@ -2561,9 +2603,62 @@ private void copyVoucherCode(String code) {
         content.addView(create, buttonParams());
         create.setOnClickListener(v -> showBroadcastDialog(admin));
 
-        content.addView(text("Broadcast history and ON/OFF controls "
-            + "will be connected in the next patch.",
-            13, MUTED, false));
+        db.collection("broadcasts").get()
+            .addOnSuccessListener(snapshot -> {
+                if (snapshot.isEmpty()) {
+                    content.addView(text("No broadcasts created yet.",
+                        14, MUTED, false));
+                    return;
+                }
+
+                for (DocumentSnapshot d : snapshot.getDocuments()) {
+                    String id = d.getId();
+                    String title = d.getString("title");
+                    String message = d.getString("message");
+                    boolean enabled =
+                        Boolean.TRUE.equals(d.getBoolean("enabled"));
+
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setPadding(dp(14), dp(14), dp(14), dp(14));
+                    card.setBackground(premiumGlassBackground());
+
+                    card.addView(text(title == null ? "Broadcast" : title,
+                        17, WHITE, true));
+                    card.addView(text(message == null ? "" : message,
+                        14, MUTED, false));
+                    card.addView(text(enabled ? "STATUS: ON" : "STATUS: OFF",
+                        13, enabled ? Color.rgb(45,180,100) : Color.RED, true));
+
+                    Button toggle = button(enabled
+                        ? "TURN OFF THIS BROADCAST"
+                        : "TURN ON THIS BROADCAST");
+                    card.addView(toggle, buttonParams());
+
+                    toggle.setOnClickListener(v -> {
+                        Map<String, Object> update = new HashMap<>();
+                        update.put("enabled", !enabled);
+                        update.put("updatedAt", FieldValue.serverTimestamp());
+
+                        db.collection("broadcasts").document(id)
+                            .update(update)
+                            .addOnSuccessListener(unused ->
+                                showBroadcastManager(admin))
+                            .addOnFailureListener(e ->
+                                Toast.makeText(this,
+                                    "Toggle failed: " + e.getMessage(),
+                                    Toast.LENGTH_LONG).show());
+                    });
+
+                    LinearLayout.LayoutParams lp =
+                        new LinearLayout.LayoutParams(-1, -2);
+                    lp.topMargin = dp(10);
+                    content.addView(card, lp);
+                }
+            })
+            .addOnFailureListener(e ->
+                content.addView(text("Could not load broadcasts: "
+                    + e.getMessage(), 14, MUTED, false)));
 
         Button back = button("BACK TO ADMIN PANEL");
         content.addView(back, buttonParams());
@@ -2927,14 +3022,43 @@ private void copyVoucherCode(String code) {
 
     private void showNextQueuedNotificationPopup() {
         if (popupShowing || popupQueue.isEmpty()
-                || isFinishing() || isDestroyed()) {
+                || isFinishing() || isDestroyed()) return;
+
+        DocumentSnapshot d = popupQueue.remove(0);
+        popupShowing = true;
+
+        if ("broadcast".equals(d.getString("type"))) {
+            String broadcastId = d.getString("broadcastId");
+            if (broadcastId == null || broadcastId.trim().isEmpty()) {
+                popupShowing = false;
+                showNextQueuedNotificationPopup();
+                return;
+            }
+
+            db.collection("broadcasts").document(broadcastId).get()
+                .addOnSuccessListener(master -> {
+                    if (!Boolean.TRUE.equals(master.getBoolean("enabled"))) {
+                        popupShowing = false;
+                        showNextQueuedNotificationPopup();
+                    } else {
+                        displayQueuedNotificationPopup(d);
+                    }
+                })
+                .addOnFailureListener(e -> {
+                    popupShowing = false;
+                    showNextQueuedNotificationPopup();
+                });
             return;
         }
 
-        com.google.firebase.firestore.DocumentSnapshot d =
-            popupQueue.remove(0);
+        displayQueuedNotificationPopup(d);
+    }
 
-        popupShowing = true;
+    private void displayQueuedNotificationPopup(DocumentSnapshot d) {
+        if (isFinishing() || isDestroyed()) {
+            popupShowing = false;
+            return;
+        }
 
         android.app.AlertDialog dialog =
             new android.app.AlertDialog.Builder(this)
@@ -3032,25 +3156,39 @@ private void copyVoucherCode(String code) {
             FirebaseUser admin, String title, String msg) {
         if (!isCrazyCoinsAdmin(admin)) return;
 
-        db.collection("users").get()
-            .addOnSuccessListener(snapshot -> {
-                if (snapshot.isEmpty()) {
-                    Toast.makeText(this, "No users found.",
-                        Toast.LENGTH_LONG).show();
-                    return;
-                }
-                List<com.google.firebase.firestore.DocumentSnapshot> users =
-                    snapshot.getDocuments();
-                sendBroadcastChunk(users, 0, title, msg);
-            })
-            .addOnFailureListener(e ->
-                Toast.makeText(this, "Could not load users: "
-                    + e.getMessage(), Toast.LENGTH_LONG).show());
+        com.google.firebase.firestore.DocumentReference master =
+            db.collection("broadcasts").document();
+
+        Map<String, Object> record = new HashMap<>();
+        record.put("title", title);
+        record.put("message", msg);
+        record.put("enabled", true);
+        record.put("createdAt", FieldValue.serverTimestamp());
+        record.put("updatedAt", FieldValue.serverTimestamp());
+
+        master.set(record).addOnSuccessListener(unused ->
+            db.collection("users").get()
+                .addOnSuccessListener(snapshot -> {
+                    if (snapshot.isEmpty()) {
+                        Toast.makeText(this, "No users found.",
+                            Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    List<com.google.firebase.firestore.DocumentSnapshot> users =
+                        snapshot.getDocuments();
+                    sendBroadcastChunk(users, 0, title, msg, master.getId());
+                })
+                .addOnFailureListener(e ->
+                    Toast.makeText(this, "Could not load users: "
+                        + e.getMessage(), Toast.LENGTH_LONG).show())
+        ).addOnFailureListener(e ->
+            Toast.makeText(this, "Could not create broadcast: "
+                + e.getMessage(), Toast.LENGTH_LONG).show());
     }
 
     private void sendBroadcastChunk(
             List<com.google.firebase.firestore.DocumentSnapshot> users,
-            int start, String title, String msg) {
+            int start, String title, String msg, String broadcastId) {
         if (start >= users.size()) {
             Toast.makeText(this, "Broadcast sent to " + users.size()
                 + " users.", Toast.LENGTH_LONG).show();
@@ -3068,6 +3206,7 @@ private void copyVoucherCode(String code) {
             Map<String, Object> n = new HashMap<>();
             n.put("userId", uid);
             n.put("type", "broadcast");
+            n.put("broadcastId", broadcastId);
             n.put("title", title);
             n.put("message", msg);
             n.put("read", false);
@@ -3077,7 +3216,7 @@ private void copyVoucherCode(String code) {
 
         batch.commit()
             .addOnSuccessListener(unused ->
-                sendBroadcastChunk(users, end, title, msg))
+                sendBroadcastChunk(users, end, title, msg, broadcastId))
             .addOnFailureListener(e ->
                 Toast.makeText(this, "Broadcast failed: "
                     + e.getMessage(), Toast.LENGTH_LONG).show());
@@ -3087,56 +3226,93 @@ private void copyVoucherCode(String code) {
         currentScreen = "notifications";
         if (user == null) return;
         baseScreen();
-        TextView notificationHeading = text("NOTIFICATION CENTRE", 25, Color.rgb(255, 239, 220), true);
-        notificationHeading.setPadding(0, dp(18), 0, dp(16));
-        content.addView(notificationHeading);
 
-            db.collection("notifications")
-                .whereEqualTo("userId", user.getUid())
-                .get()
-                .addOnSuccessListener(snapshot -> {
-                    if (snapshot.isEmpty()) {
-                        content.addView(text("No notifications yet.",
-                            15, MUTED, false));
-                        return;
+        TextView heading = text("NOTIFICATION CENTRE", 25,
+            Color.rgb(255, 239, 220), true);
+        heading.setPadding(0, dp(18), 0, dp(16));
+        content.addView(heading);
+
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        content.addView(list);
+
+        db.collection("notifications")
+            .whereEqualTo("userId", user.getUid())
+            .get()
+            .addOnSuccessListener(snapshot -> {
+                if (snapshot.isEmpty()) {
+                    list.addView(text("No notifications yet.", 15, MUTED, false));
+                    return;
+                }
+
+                int total = snapshot.size();
+                int[] completed = {0};
+                int[] visible = {0};
+
+                for (DocumentSnapshot d : snapshot.getDocuments()) {
+                    boolean read = Boolean.TRUE.equals(d.getBoolean("read"));
+                    String type = d.getString("type");
+
+                    Runnable finish = () -> {
+                        completed[0]++;
+                        if (completed[0] == total && visible[0] == 0)
+                            list.addView(text("No notifications yet.", 15, MUTED, false));
+                    };
+
+                    if ("broadcast".equals(type) && !read) {
+                        String broadcastId = d.getString("broadcastId");
+                        if (broadcastId == null || broadcastId.trim().isEmpty()) {
+                            finish.run();
+                            continue;
+                        }
+
+                        db.collection("broadcasts").document(broadcastId).get()
+                            .addOnSuccessListener(master -> {
+                                if (Boolean.TRUE.equals(master.getBoolean("enabled"))) {
+                                    addNotificationCard(d, list);
+                                    visible[0]++;
+                                }
+                                finish.run();
+                            })
+                            .addOnFailureListener(e -> finish.run());
+                    } else {
+                        addNotificationCard(d, list);
+                        visible[0]++;
+                        finish.run();
                     }
-
-                    for (com.google.firebase.firestore.DocumentSnapshot d
-                            : snapshot.getDocuments()) {
-                        String title = d.getString("title");
-                        String messageText = d.getString("message");
-                        boolean read = Boolean.TRUE.equals(d.getBoolean("read"));
-
-                        LinearLayout card = new LinearLayout(this);
-                        card.setOrientation(LinearLayout.VERTICAL);
-                        card.setPadding(dp(14), dp(14), dp(14), dp(14));
-                        card.setBackground(premiumGlassBackground());
-                        card.setElevation(dp(3));
-
-                        card.addView(text(
-                            (read ? "" : "● NEW  ") +
-                            (title == null ? "Notification" : title),
-                            16, read ? Color.rgb(112,119,132) : Color.rgb(157,113,38), true));
-                        card.addView(text(
-                            messageText == null ? "" : messageText,
-                            14, Color.rgb(255, 239, 220), false));
-
-                        LinearLayout.LayoutParams lp =
-                            new LinearLayout.LayoutParams(-1, -2);
-                        lp.topMargin = dp(10);
-                        content.addView(card, lp);
-                    }
-                })
-                .addOnFailureListener(e ->
-                    content.addView(text("Could not load notifications: "
-                        + e.getMessage(), 13, MUTED, false)));
+                }
+            })
+            .addOnFailureListener(e ->
+                list.addView(text("Could not load notifications: "
+                    + e.getMessage(), 13, MUTED, false)));
 
         Button back = button("BACK");
         content.addView(back, buttonParams());
         back.setOnClickListener(v -> showDashboard(user));
     }
 
-    // 200 coins = ₹1. Request is only charged when admin delivers a voucher.
+    private void addNotificationCard(DocumentSnapshot d, LinearLayout list) {
+        boolean read = Boolean.TRUE.equals(d.getBoolean("read"));
+        String title = d.getString("title");
+        String message = d.getString("message");
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(14), dp(14), dp(14));
+        card.setBackground(premiumGlassBackground());
+        card.setElevation(dp(3));
+
+        card.addView(text((read ? "" : "● NEW  ")
+            + (title == null ? "Notification" : title),
+            16, read ? Color.rgb(112,119,132) : Color.rgb(157,113,38), true));
+        card.addView(text(message == null ? "" : message,
+            14, Color.rgb(255,239,220), false));
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(10);
+        list.addView(card, lp);
+    }
+
     private void showWithdrawals(FirebaseUser user) {
         currentScreen = "withdrawals";
     selectedTab = 2;
@@ -3435,10 +3611,11 @@ private void copyVoucherCode(String code) {
                     card.setPadding(dp(14), dp(14), dp(14), dp(14));
                     card.setBackground(shape(CARD, 14));
 
-                    card.addView(text(
-                        "User: " + uid + "\n" + provider
-                            + "\n₹" + amount + " • " + coins + " coins",
-                        14, WHITE, true));
+                    TextView userLabel = text("User: " + uid, 14, WHITE, true);
+                    card.addView(userLabel);
+                    loadWithdrawalUsername(uid, userLabel);
+                    card.addView(text(provider + "\n₹" + amount
+                        + " • " + coins + " coins", 14, WHITE, true));
 
                     Button deliver = button("ENTER CODE & DELIVER");
                     card.addView(deliver, buttonParams());
@@ -3458,6 +3635,17 @@ private void copyVoucherCode(String code) {
             .addOnFailureListener(e ->
                 content.addView(text("Could not load withdrawals: "
                     + e.getMessage(), 14, MUTED, false)));
+    }
+
+    private void loadWithdrawalUsername(String uid, TextView label) {
+        db.collection("users").document(uid).get()
+            .addOnSuccessListener(doc -> {
+                String name = doc.getString("username");
+                if (name == null || name.trim().isEmpty())
+                    name = doc.getString("email");
+                if (name == null || name.trim().isEmpty()) name = uid;
+                label.setText("User: " + name);
+            });
     }
 
     private void showVoucherCodeDialog(String withdrawalId, String uid) {
