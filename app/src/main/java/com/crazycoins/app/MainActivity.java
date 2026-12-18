@@ -62,6 +62,7 @@ public class MainActivity extends Activity {
     private long pendingReward;
 
     private int selectedTab = 0;
+    private String currentScreen = "dashboard";
 
     private final int BG = Color.rgb(29, 12, 51);
     private final int CARD = Color.rgb(64, 45, 83);
@@ -289,6 +290,7 @@ public class MainActivity extends Activity {
     }
 
     private void showTasks(FirebaseUser user) {
+        currentScreen = "tasks";
         selectedTab = 1;
         baseScreen();
 
@@ -469,6 +471,7 @@ public class MainActivity extends Activity {
     }
 
     private void showProfile(FirebaseUser user) {
+        currentScreen = "profile";
     selectedTab = 4;
     baseScreen();
 
@@ -518,34 +521,11 @@ public class MainActivity extends Activity {
     card.addView(verified);
 
     boolean admin = isCrazyCoinsAdmin(user);
-    if (admin) {
-        TextView adminBadge = text("★  ADMIN ACCOUNT", 13,
-            Color.rgb(160, 112, 30), true);
-        adminBadge.setGravity(Gravity.CENTER);
-        adminBadge.setPadding(0, dp(15), 0, 0);
-        card.addView(adminBadge);
-    }
-
-    content.addView(card, new LinearLayout.LayoutParams(-1, -2));
-
-    TextView section = text("ACCOUNT OPTIONS", 14, MUTED, true);
-    section.setPadding(dp(4), dp(24), 0, dp(10));
-    content.addView(section);
-
-    Button submissions = button("MY SUBMISSIONS");
-    LinearLayout.LayoutParams bp = buttonParams();
-    bp.topMargin = dp(5);
-    content.addView(submissions, bp);
-    submissions.setOnClickListener(v -> showMySubmissions(user));
 
     if (admin) {
-        Button review = button("ADMIN REVIEW");
-        content.addView(review, buttonParams());
-        review.setOnClickListener(v -> showAdminReview());
-
-        Button allUsers = button("ALL USERS & EARNINGS");
-        content.addView(allUsers, buttonParams());
-        allUsers.setOnClickListener(v -> showAdminUsers());
+        Button adminPanel = button("👑 OPEN ADMIN PANEL");
+        content.addView(adminPanel, buttonParams());
+        adminPanel.setOnClickListener(v -> showAdminPanel());
     }
 
     TextView support = text("✉  supportcrazycoins@gmail.com",
@@ -564,6 +544,7 @@ public class MainActivity extends Activity {
 
 
     private void showAuth() {
+        currentScreen = "auth";
         baseScreen();
 
         android.widget.ImageView logo =
@@ -944,6 +925,7 @@ public class MainActivity extends Activity {
 
 
     private void showDashboard(FirebaseUser user) {
+        currentScreen = "dashboard";
         startNotificationListener(user);
         selectedTab = 0;
         baseScreen();
@@ -1159,15 +1141,6 @@ public class MainActivity extends Activity {
         content.addView(actionRow,
             new LinearLayout.LayoutParams(-1, -2));
     }
-
-    if (admin) {
-            Button reviewButton = button("ADMIN REVIEW");
-            LinearLayout.LayoutParams adminParams = buttonParams();
-            adminParams.topMargin = dp(8);
-            adminParams.bottomMargin = dp(18);
-            content.addView(reviewButton, adminParams);
-            reviewButton.setOnClickListener(v -> showAdminReview());
-        }
 
         // NOTIFICATION COUNT
         db.collection("notifications")
@@ -1694,6 +1667,7 @@ public class MainActivity extends Activity {
     }
 
     private void showMySubmissions(FirebaseUser user) {
+        currentScreen = "activity";
     selectedTab = 3;
     baseScreen();
 
@@ -1848,6 +1822,7 @@ private void copyVoucherCode(String code) {
 }
 
     private void showWallet(FirebaseUser user) {
+        currentScreen = "wallet";
     selectedTab = 2;
     baseScreen();
 
@@ -1907,7 +1882,8 @@ private void copyVoucherCode(String code) {
                 card.setBackground(premiumGlassBackground());
                 card.setElevation(dp(2));
                 card.addView(text(description, 14, WHITE, true));
-                TextView amountText = text("+" + amount + " coins",
+                TextView amountText = text(
+                    (amount > 0 ? "+" : "") + amount + " coins",
                     16, Color.rgb(35, 150, 95), true);
                 amountText.setPadding(0, dp(6), 0, 0);
                 card.addView(amountText);
@@ -1925,6 +1901,7 @@ private void copyVoucherCode(String code) {
 
 
     private void showAdminUsers() {
+        currentScreen = "admin_users";
         FirebaseUser admin = auth.getCurrentUser();
         if (!isCrazyCoinsAdmin(admin)) return;
 
@@ -1973,6 +1950,19 @@ private void copyVoucherCode(String code) {
                         showAdminUserEarnings(uid,
                             username == null ? "User" : username));
 
+                    Button adjustCoins = button("ADJUST COINS");
+                    card.addView(adjustCoins, buttonParams());
+                    adjustCoins.setOnClickListener(v ->
+                        showAdminCoinAdjustment(uid,
+                            username == null ? "User" : username));
+
+                    Button personalNotification = button("SEND NOTIFICATION");
+                    card.addView(personalNotification, buttonParams());
+                    personalNotification.setOnClickListener(v ->
+                        showPersonalNotificationDialog(uid,
+                            username == null ? "User" : username));
+
+
                     LinearLayout.LayoutParams cp =
                         new LinearLayout.LayoutParams(-1, -2);
                     cp.topMargin = dp(12);
@@ -1984,12 +1974,234 @@ private void copyVoucherCode(String code) {
                     "Could not load users: " + e.getMessage(),
                     14, MUTED, false)));
 
-        Button back = button("BACK TO ADMIN REVIEW");
+        Button back = button("BACK TO ADMIN PANEL");
         content.addView(back, buttonParams());
-        back.setOnClickListener(v -> showAdminReview());
+        back.setOnClickListener(v -> showAdminPanel());
+    }
+
+
+    private void showAdminCoinAdjustment(String uid, String username) {
+        FirebaseUser admin = auth == null ? null : auth.getCurrentUser();
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(12), dp(8), dp(12), dp(8));
+
+        TextView info = text(
+            "User: " + username +
+            "\nPositive number = Add coins" +
+            "\nNegative number = Deduct coins",
+            14, MUTED, false);
+        form.addView(info);
+
+        android.widget.EditText amountInput =
+            new android.widget.EditText(this);
+        amountInput.setSingleLine(true);
+        amountInput.setInputType(
+            android.text.InputType.TYPE_CLASS_NUMBER |
+            android.text.InputType.TYPE_NUMBER_FLAG_SIGNED);
+        amountInput.setHint("Example: 500 or -200");
+        form.addView(amountInput);
+
+        android.widget.EditText reasonInput =
+            new android.widget.EditText(this);
+        reasonInput.setHint("Reason for adjustment");
+        reasonInput.setMinLines(2);
+        form.addView(reasonInput);
+
+        android.app.AlertDialog dialog =
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("MANAGE USER COINS")
+                .setView(form)
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("CONFIRM", null)
+                .create();
+
+        dialog.setOnShowListener(unused -> {
+            dialog.getButton(-1).setOnClickListener(v -> {
+                if (!isCrazyCoinsAdmin(auth.getCurrentUser())) {
+                    dialog.dismiss();
+                    return;
+                }
+
+                String raw = amountInput.getText().toString().trim();
+                String reason = reasonInput.getText().toString().trim();
+
+                long delta;
+                try {
+                    delta = Long.parseLong(raw);
+                } catch (Exception e) {
+                    amountInput.setError("Enter a valid coin amount");
+                    return;
+                }
+
+                if (delta == 0 || delta == Long.MIN_VALUE
+                        || reason.isEmpty() || reason.length() > 200) {
+                    Toast.makeText(this,
+                        "Enter a non-zero amount and reason (max 200 characters).",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
+
+                dialog.dismiss();
+                applyAdminCoinAdjustment(uid, delta, reason);
+            });
+        });
+        dialog.show();
+    }
+
+    private void applyAdminCoinAdjustment(
+            String uid, long delta, String reason) {
+        FirebaseUser admin = auth == null ? null : auth.getCurrentUser();
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        com.google.firebase.firestore.DocumentReference userRef =
+            db.collection("users").document(uid);
+        com.google.firebase.firestore.DocumentReference ledgerRef =
+            db.collection("transactions").document();
+        com.google.firebase.firestore.DocumentReference noticeRef =
+            db.collection("notifications").document();
+
+        db.runTransaction(transaction -> {
+            com.google.firebase.firestore.DocumentSnapshot profile =
+                transaction.get(userRef);
+
+            if (!profile.exists()) {
+                throw new IllegalStateException("User account not found.");
+            }
+
+            Object value = profile.get("balance");
+            long oldBalance = value instanceof Number
+                ? ((Number) value).longValue() : 0L;
+
+            if (oldBalance < 0) {
+                throw new IllegalStateException("Invalid current balance.");
+            }
+
+            if ((delta > 0 && oldBalance > Long.MAX_VALUE - delta)
+                    || (delta < 0 && oldBalance < -delta)) {
+                throw new IllegalStateException(
+                    "Adjustment would create an invalid balance.");
+            }
+
+            long newBalance = oldBalance + delta;
+            if (newBalance < 0) {
+                throw new IllegalStateException(
+                    "User does not have enough coins.");
+            }
+
+            transaction.update(userRef, "balance", newBalance);
+
+            Map<String, Object> ledger = new HashMap<>();
+            ledger.put("userId", uid);
+            ledger.put("type", "admin_adjustment");
+            ledger.put("amount", delta);
+            ledger.put("description", reason);
+            ledger.put("adminEmail", admin.getEmail());
+            ledger.put("createdAt", FieldValue.serverTimestamp());
+            transaction.set(ledgerRef, ledger);
+
+            Map<String, Object> notice = new HashMap<>();
+            notice.put("userId", uid);
+            notice.put("type", "admin_coin_adjustment");
+            notice.put("title", "Your coin balance was updated");
+            notice.put("message",
+                (delta > 0 ? "You received " : "Your balance was reduced by ")
+                + Math.abs(delta) + " coins. Reason: " + reason);
+            notice.put("read", false);
+            notice.put("createdAt", FieldValue.serverTimestamp());
+            transaction.set(noticeRef, notice);
+
+            return newBalance;
+        }).addOnSuccessListener(newBalance -> {
+            Toast.makeText(this,
+                "Balance updated: " + newBalance + " coins",
+                Toast.LENGTH_LONG).show();
+            showAdminUsers();
+        }).addOnFailureListener(e ->
+            Toast.makeText(this,
+                "Coin update failed: " + e.getMessage(),
+                Toast.LENGTH_LONG).show());
+    }
+
+    private void showPersonalNotificationDialog(
+            String uid, String username) {
+        FirebaseUser admin = auth == null ? null : auth.getCurrentUser();
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        form.setPadding(dp(12), dp(8), dp(12), dp(8));
+
+        form.addView(text("Send only to: " + username,
+            14, GOLD, true));
+
+        android.widget.EditText titleInput =
+            new android.widget.EditText(this);
+        titleInput.setSingleLine(true);
+        titleInput.setHint("Notification title");
+        form.addView(titleInput);
+
+        android.widget.EditText messageInput =
+            new android.widget.EditText(this);
+        messageInput.setHint("Write personal message");
+        messageInput.setMinLines(3);
+        messageInput.setGravity(Gravity.TOP);
+        form.addView(messageInput);
+
+        android.app.AlertDialog dialog =
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("SEND PERSONAL NOTIFICATION")
+                .setView(form)
+                .setNegativeButton("CANCEL", null)
+                .setPositiveButton("SEND", null)
+                .create();
+
+        dialog.setOnShowListener(unused -> {
+            dialog.getButton(-1).setOnClickListener(v -> {
+                if (!isCrazyCoinsAdmin(auth.getCurrentUser())) {
+                    dialog.dismiss();
+                    return;
+                }
+
+                String title = titleInput.getText().toString().trim();
+                String message = messageInput.getText().toString().trim();
+
+                if (title.isEmpty() || message.isEmpty()
+                        || title.length() > 100 || message.length() > 1000) {
+                    Toast.makeText(this,
+                        "Title max 100 and message max 1000 characters.",
+                        Toast.LENGTH_LONG).show();
+                    return;
+                }
+
+                dialog.dismiss();
+
+                Map<String, Object> notice = new HashMap<>();
+                notice.put("userId", uid);
+                notice.put("type", "admin_personal");
+                notice.put("title", title);
+                notice.put("message", message);
+                notice.put("read", false);
+                notice.put("createdAt", FieldValue.serverTimestamp());
+
+                db.collection("notifications").add(notice)
+                    .addOnSuccessListener(ref ->
+                        Toast.makeText(this,
+                            "Personal notification sent to " + username,
+                            Toast.LENGTH_LONG).show())
+                    .addOnFailureListener(e ->
+                        Toast.makeText(this,
+                            "Notification failed: " + e.getMessage(),
+                            Toast.LENGTH_LONG).show());
+            });
+        });
+        dialog.show();
     }
 
     private void showAdminUserEarnings(String uid, String username) {
+        currentScreen = "admin_user_earnings";
         FirebaseUser admin = auth.getCurrentUser();
         if (!isCrazyCoinsAdmin(admin)) return;
 
@@ -2012,7 +2224,7 @@ private void copyVoucherCode(String code) {
                 }
 
                 content.addView(text(
-                    "TOTAL RECORDED EARNINGS: " + total + " COINS",
+                    "NET COIN CHANGE: " + total + " COINS",
                     16, GOLD, true));
 
                 if (snapshot.isEmpty()) {
@@ -2040,7 +2252,7 @@ private void copyVoucherCode(String code) {
                         16, WHITE, true));
 
                     card.addView(text(
-                        "+" + amount + " coins",
+                        (amount > 0 ? "+" : "") + amount + " coins",
                         15, GOLD, true));
 
                     card.addView(text(
@@ -2078,32 +2290,128 @@ private void copyVoucherCode(String code) {
         }
     }
 
+
+    // Central Admin Control Center
     private void showAdminReview() {
-        FirebaseUser current = auth.getCurrentUser();
-        if (current == null ||
-            !"peeyushmalik601@gmail.com".equalsIgnoreCase(current.getEmail()) ||
-            !current.isEmailVerified()) {
-            return;
-        }
+        showAdminPanel();
+    }
+
+    private void showAdminPanel() {
+        currentScreen = "admin_panel";
+        FirebaseUser admin = auth.getCurrentUser();
+        if (!isCrazyCoinsAdmin(admin)) return;
 
         baseScreen();
-        content.addView(text("ADMIN REVIEW", 23, WHITE, true));
-        TextView taskHeading = text("TASK MANAGEMENT", 20, WHITE, true);
-        taskHeading.setPadding(0, dp(22), 0, dp(10));
-        content.addView(taskHeading);
+        content.addView(text("ADMIN CONTROL CENTER", 24, WHITE, true));
+        content.addView(text("Manage your Crazy Coins platform",
+            14, MUTED, false));
 
-        Button createTask = button("+ CREATE NEW TASK");
-        content.addView(createTask, buttonParams());
-        createTask.setOnClickListener(v -> showTaskEditor(null));
+        addAdminPanelRow(
+            "📋", "TASKS", "Create and manage tasks",
+            () -> showAdminTasksScreen(),
+            "📢", "BROADCASTS", "Messages and broadcast history",
+            () -> showBroadcastManager(admin)
+        );
 
-        Button usersButton = button("ALL USERS & EARNINGS");
-        content.addView(usersButton, buttonParams());
-        usersButton.setOnClickListener(v -> showAdminUsers());
+        addAdminPanelRow(
+            "👁", "PREVIEW", "Open user dashboard",
+            () -> showDashboard(admin),
+            "🎮", "GOOGLE PLAY", "Google Play requests",
+            () -> showProviderRequests("Google Play")
+        );
 
+        addAdminPanelRow(
+            "🛍", "AMAZON PAY", "Amazon Pay requests",
+            () -> showProviderRequests("Amazon Pay"),
+            "📥", "SUBMISSIONS", "Review user proofs",
+            () -> showAdminSubmissions()
+        );
+
+        addAdminPanelRow(
+            "💰", "WITHDRAWALS", "All pending requests",
+            () -> showAdminWithdrawals(),
+            "👥", "ALL USERS", "Users and earnings",
+            () -> showAdminUsers()
+        );
+
+        Button back = button("BACK TO DASHBOARD");
+        content.addView(back, buttonParams());
+        back.setOnClickListener(v -> showDashboard(admin));
+    }
+
+    private void addAdminPanelRow(
+            String icon1, String title1, String desc1, Runnable action1,
+            String icon2, String title2, String desc2, Runnable action2) {
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+
+        row.addView(adminPanelCard(icon1, title1, desc1, action1),
+            new LinearLayout.LayoutParams(0, dp(142), 1));
+
+        View gap = new View(this);
+        row.addView(gap, new LinearLayout.LayoutParams(dp(10), 1));
+
+        row.addView(adminPanelCard(icon2, title2, desc2, action2),
+            new LinearLayout.LayoutParams(0, dp(142), 1));
+
+        LinearLayout.LayoutParams params =
+            new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(12);
+        content.addView(row, params);
+    }
+
+    private View adminPanelCard(
+            String icon, String title, String description, Runnable action) {
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(10), dp(12), dp(10), dp(12));
+        card.setBackground(premiumGlassBackground());
+        card.setElevation(dp(3));
+
+        card.addView(text(icon, 27, GOLD, true));
+
+        TextView heading = text(title, 14, WHITE, true);
+        heading.setGravity(Gravity.CENTER);
+        heading.setPadding(0, dp(7), 0, dp(4));
+        card.addView(heading);
+
+        TextView detail = text(description, 11, MUTED, false);
+        detail.setGravity(Gravity.CENTER);
+        card.addView(detail);
+
+        card.setOnClickListener(v -> action.run());
+        return card;
+    }
+
+    private void showAdminTasksScreen() {
+        currentScreen = "admin_tasks";
+        FirebaseUser admin = auth.getCurrentUser();
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        baseScreen();
+        content.addView(text("TASK MANAGEMENT", 23, WHITE, true));
+
+        Button create = button("+ CREATE NEW TASK");
+        content.addView(create, buttonParams());
+        create.setOnClickListener(v -> showTaskEditor(null));
 
         loadAdminTasks();
-        loadWithdrawalRequests();
 
+        Button back = button("BACK TO ADMIN PANEL");
+        content.addView(back, buttonParams());
+        back.setOnClickListener(v -> showAdminPanel());
+    }
+
+    private void showAdminSubmissions() {
+        currentScreen = "admin_submissions";
+        FirebaseUser admin = auth.getCurrentUser();
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        baseScreen();
+        content.addView(text("SUBMISSION REVIEWS", 23, WHITE, true));
 
         db.collection("submissions")
             .whereEqualTo("status", "pending")
@@ -2120,30 +2428,24 @@ private void copyVoucherCode(String code) {
                     LinearLayout card = new LinearLayout(this);
                     card.setOrientation(LinearLayout.VERTICAL);
                     card.setPadding(dp(15), dp(15), dp(15), dp(15));
-                    card.setBackground(shape(CARD, 16));
+                    card.setBackground(premiumGlassBackground());
 
-                    card.addView(text(
-                        doc.getString("taskTitle") == null
-                            ? "Task" : doc.getString("taskTitle"),
+                    String taskTitle = doc.getString("taskTitle");
+                    card.addView(text(taskTitle == null ? "Task" : taskTitle,
                         17, WHITE, true));
-
-                    card.addView(text(
-                        "User: " + doc.getString("username"),
+                    card.addView(text("User: " + doc.getString("username"),
+                        13, MUTED, false));
+                    card.addView(text("Proof: " + doc.getString("proof"),
                         13, MUTED, false));
 
-                    card.addView(text(
-                        "Proof: " + doc.getString("proof"),
-                        13, MUTED, false));
-
-                    String screenshotPath = doc.getString("screenshotPath");
-                    if (screenshotPath != null && !screenshotPath.isEmpty()) {
-                        addAdminScreenshotPreview(card, current, screenshotPath);
+                    String path = doc.getString("screenshotPath");
+                    if (path != null && !path.isEmpty()) {
+                        addAdminScreenshotPreview(card, admin, path);
                     }
 
-
-                    Object rv = doc.get("reward");
-                    long reward = rv instanceof Number
-                        ? ((Number) rv).longValue() : 0;
+                    Object value = doc.get("reward");
+                    long reward = value instanceof Number
+                        ? ((Number) value).longValue() : 0;
                     card.addView(text("Reward: " + reward + " coins",
                         14, GOLD, true));
 
@@ -2157,17 +2459,116 @@ private void copyVoucherCode(String code) {
                     reject.setOnClickListener(v ->
                         rejectSubmission(doc.getId()));
 
-                    LinearLayout.LayoutParams cp =
+                    LinearLayout.LayoutParams lp =
                         new LinearLayout.LayoutParams(-1, -2);
-                    cp.topMargin = dp(12);
-                    content.addView(card, cp);
+                    lp.topMargin = dp(12);
+                    content.addView(card, lp);
                 }
             })
             .addOnFailureListener(e ->
-                content.addView(text("Could not load pending submissions.",
-                    14, MUTED, false)));
+                content.addView(text("Could not load submissions: "
+                    + e.getMessage(), 14, MUTED, false)));
+
+        Button back = button("BACK TO ADMIN PANEL");
+        content.addView(back, buttonParams());
+        back.setOnClickListener(v -> showAdminPanel());
     }
 
+    private void showAdminWithdrawals() {
+        currentScreen = "admin_withdrawals";
+        FirebaseUser admin = auth.getCurrentUser();
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        baseScreen();
+        content.addView(text("WITHDRAWAL REQUESTS", 23, WHITE, true));
+        loadWithdrawalRequests();
+
+        Button back = button("BACK TO ADMIN PANEL");
+        content.addView(back, buttonParams());
+        back.setOnClickListener(v -> showAdminPanel());
+    }
+
+    private void showProviderRequests(String provider) {
+        currentScreen = "admin_provider";
+        FirebaseUser admin = auth.getCurrentUser();
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        baseScreen();
+        content.addView(text(provider.toUpperCase()
+            + " REQUESTS", 22, WHITE, true));
+
+        db.collection("withdrawals")
+            .whereEqualTo("status", "pending")
+            .get()
+            .addOnSuccessListener(snapshot -> {
+                int count = 0;
+                for (com.google.firebase.firestore.DocumentSnapshot d
+                        : snapshot.getDocuments()) {
+                    if (!provider.equalsIgnoreCase(d.getString("voucherType")))
+                        continue;
+
+                    count++;
+                    String id = d.getId();
+                    String uid = d.getString("userId");
+
+                    LinearLayout card = new LinearLayout(this);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setPadding(dp(14), dp(14), dp(14), dp(14));
+                    card.setBackground(premiumGlassBackground());
+
+                    card.addView(text("User: " + uid
+                        + "\nAmount: ₹" + d.get("amount")
+                        + "\nCoins: " + d.get("coins"),
+                        14, WHITE, true));
+
+                    Button deliver = button("ENTER CODE & DELIVER");
+                    card.addView(deliver, buttonParams());
+                    deliver.setOnClickListener(v ->
+                        showVoucherCodeDialog(id, uid));
+
+                    Button reject = button("REJECT REQUEST");
+                    card.addView(reject, buttonParams());
+                    reject.setOnClickListener(v -> rejectWithdrawal(id, uid));
+
+                    LinearLayout.LayoutParams lp =
+                        new LinearLayout.LayoutParams(-1, -2);
+                    lp.topMargin = dp(10);
+                    content.addView(card, lp);
+                }
+
+                if (count == 0) {
+                    content.addView(text("No pending " + provider
+                        + " requests.", 14, MUTED, false));
+                }
+            })
+            .addOnFailureListener(e ->
+                content.addView(text("Could not load requests: "
+                    + e.getMessage(), 14, MUTED, false)));
+
+        Button back = button("BACK TO ADMIN PANEL");
+        content.addView(back, buttonParams());
+        back.setOnClickListener(v -> showAdminPanel());
+    }
+
+    private void showBroadcastManager(FirebaseUser admin) {
+        currentScreen = "admin_broadcasts";
+        if (!isCrazyCoinsAdmin(admin)) return;
+
+        baseScreen();
+        content.addView(text("BROADCAST MANAGER", 23, WHITE, true));
+
+        Button create = button("+ CREATE BROADCAST");
+        content.addView(create, buttonParams());
+        create.setOnClickListener(v -> showBroadcastDialog(admin));
+
+        content.addView(text("Broadcast history and ON/OFF controls "
+            + "will be connected in the next patch.",
+            13, MUTED, false));
+
+        Button back = button("BACK TO ADMIN PANEL");
+        content.addView(back, buttonParams());
+        back.setOnClickListener(v -> showAdminPanel());
+    }
 
     private void loadAdminTasks() {
         db.collection("tasks").get()
@@ -2210,7 +2611,7 @@ private void copyVoucherCode(String code) {
                             .addOnSuccessListener(x -> {
                                 Toast.makeText(this, "Task status updated",
                                     Toast.LENGTH_SHORT).show();
-                                showAdminReview();
+                                showAdminTasksScreen();
                             })
                             .addOnFailureListener(e ->
                                 Toast.makeText(this, "Update failed: " + e.getMessage(),
@@ -2299,7 +2700,7 @@ private void copyVoucherCode(String code) {
                         .addOnSuccessListener(x -> {
                             Toast.makeText(this, "Task updated",
                                 Toast.LENGTH_SHORT).show();
-                            showAdminReview();
+                            showAdminTasksScreen();
                         })
                         .addOnFailureListener(e ->
                             Toast.makeText(this, "Save failed: " + e.getMessage(),
@@ -2311,7 +2712,7 @@ private void copyVoucherCode(String code) {
                         .addOnSuccessListener(x -> {
                             Toast.makeText(this, "Task created successfully",
                                 Toast.LENGTH_SHORT).show();
-                            showAdminReview();
+                            showAdminTasksScreen();
                         })
                         .addOnFailureListener(e ->
                             Toast.makeText(this, "Create failed: " + e.getMessage(),
@@ -2420,7 +2821,7 @@ private void copyVoucherCode(String code) {
         }).addOnSuccessListener(result -> {
             Toast.makeText(this, "Approved and coins credited!",
                 Toast.LENGTH_LONG).show();
-            showAdminReview();
+            showAdminSubmissions();
         }).addOnFailureListener(e ->
             Toast.makeText(this, "Approval failed: " + e.getMessage(),
                 Toast.LENGTH_LONG).show());
@@ -2447,7 +2848,7 @@ private void copyVoucherCode(String code) {
                     ));
                 android.widget.Toast.makeText(this, "Submission rejected.",
                     android.widget.Toast.LENGTH_SHORT).show();
-                showAdminReview();
+                showAdminSubmissions();
             })
             .addOnFailureListener(e ->
                 android.widget.Toast.makeText(this,
@@ -2683,67 +3084,13 @@ private void copyVoucherCode(String code) {
     }
 
     private void showNotifications(FirebaseUser user) {
+        currentScreen = "notifications";
         if (user == null) return;
         baseScreen();
         TextView notificationHeading = text("NOTIFICATION CENTRE", 25, Color.rgb(255, 239, 220), true);
         notificationHeading.setPadding(0, dp(18), 0, dp(16));
         content.addView(notificationHeading);
 
-        if (isCrazyCoinsAdmin(user)) {
-            TextView adminAlerts = text("ADMIN ALERTS", 17, Color.rgb(157,113,38), true);
-            adminAlerts.setPadding(0, dp(8), 0, dp(12));
-            content.addView(adminAlerts);
-
-            LinearLayout broadcastCard = new LinearLayout(this);
-            broadcastCard.setOrientation(LinearLayout.VERTICAL);
-            broadcastCard.setPadding(dp(16), dp(15), dp(16), dp(15));
-            broadcastCard.setBackground(premiumGlassBackground());
-            broadcastCard.setElevation(dp(3));
-            broadcastCard.addView(text("SEND MESSAGE TO ALL USERS",
-                16, Color.rgb(255, 239, 220), true));
-            broadcastCard.addView(text(
-                "Users will see a popup when they open the app.",
-                13, MUTED, false));
-
-            Button broadcastButton = button("CREATE BROADCAST");
-            broadcastCard.addView(broadcastButton, buttonParams());
-            broadcastButton.setOnClickListener(v ->
-                showBroadcastDialog(user));
-
-            LinearLayout.LayoutParams broadcastParams =
-                new LinearLayout.LayoutParams(-1, -2);
-            broadcastParams.bottomMargin = dp(16);
-            content.addView(broadcastCard, broadcastParams);
-
-            db.collection("submissions")
-                .whereEqualTo("status", "pending")
-                .get()
-                .addOnSuccessListener(snapshot -> {
-                    content.addView(text(
-                        "Pending task submissions: " + snapshot.size(),
-                        15, Color.rgb(255, 239, 220), true));
-                    for (com.google.firebase.firestore.DocumentSnapshot d
-                            : snapshot.getDocuments()) {
-                        content.addView(text(
-                            "Task: " + d.getString("taskTitle")
-                                + "\nUser: " + d.getString("username"),
-                            14, MUTED, false));
-                    }
-                });
-
-            db.collection("withdrawals")
-                .whereEqualTo("status", "pending")
-                .get()
-                .addOnSuccessListener(snapshot -> {
-                    content.addView(text(
-                        "Pending withdrawal requests: " + snapshot.size(),
-                        15, GOLD, true));
-                });
-
-            Button review = button("OPEN ADMIN REVIEW");
-            content.addView(review, buttonParams());
-            review.setOnClickListener(v -> showAdminReview());
-        } else {
             db.collection("notifications")
                 .whereEqualTo("userId", user.getUid())
                 .get()
@@ -2792,6 +3139,7 @@ private void copyVoucherCode(String code) {
 
     // 200 coins = ₹1. Request is only charged when admin delivers a voucher.
     private void showWithdrawals(FirebaseUser user) {
+        currentScreen = "withdrawals";
     selectedTab = 2;
     baseScreen();
 
@@ -2964,6 +3312,7 @@ private void copyVoucherCode(String code) {
     }
 
     private void showRewards(FirebaseUser user) {
+        currentScreen = "rewards";
     selectedTab = 2;
     baseScreen();
 
@@ -3209,7 +3558,7 @@ private void copyVoucherCode(String code) {
         }).addOnSuccessListener(result -> {
             Toast.makeText(this, "Voucher delivered successfully.",
                 Toast.LENGTH_LONG).show();
-            showAdminReview();
+            showAdminWithdrawals();
         }).addOnFailureListener(e ->
             Toast.makeText(this, "Delivery failed: " + e.getMessage(),
                 Toast.LENGTH_LONG).show());
@@ -3269,11 +3618,106 @@ private void copyVoucherCode(String code) {
         }).addOnSuccessListener(result -> {
             Toast.makeText(this, "Rejected. Coins refunded.",
                 Toast.LENGTH_LONG).show();
-            showAdminReview();
+            showAdminWithdrawals();
         }).addOnFailureListener(e ->
             Toast.makeText(this, "Could not reject: " + e.getMessage(),
                 Toast.LENGTH_LONG).show());
     }
 
+
+
+    private void showExitConfirmation() {
+        android.app.AlertDialog dialog =
+            new android.app.AlertDialog.Builder(this).create();
+
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(24), dp(25), dp(24), dp(22));
+        panel.setBackground(premiumGlassBackground());
+
+        TextView title = text("ARE YOU REALLY WANT TO EXIT?", 20, GOLD, true);
+        title.setGravity(Gravity.CENTER);
+        title.setPadding(0, 0, 0, dp(13));
+        panel.addView(title);
+
+        TextView message = text(
+            "Are you sure you want to leave Crazy Coins?",
+            15, MUTED, false);
+        message.setGravity(Gravity.CENTER);
+        message.setPadding(0, 0, 0, dp(24));
+        panel.addView(message);
+
+        LinearLayout actions = new LinearLayout(this);
+        actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.CENTER);
+
+        android.widget.Button stay = button("STAY");
+        android.widget.Button exit = button("EXIT");
+
+        LinearLayout.LayoutParams bp =
+            new LinearLayout.LayoutParams(0, dp(48), 1);
+        bp.setMargins(dp(5), 0, dp(5), 0);
+        actions.addView(stay, bp);
+        actions.addView(exit, bp);
+        panel.addView(actions);
+
+        dialog.setView(panel);
+        dialog.setCancelable(true);
+        dialog.setCanceledOnTouchOutside(true);
+        dialog.show();
+
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawableResource(
+                android.R.color.transparent);
+        }
+
+        stay.setOnClickListener(v -> dialog.dismiss());
+        exit.setOnClickListener(v -> {
+            dialog.dismiss();
+            finish();
+        });
+    }
+
+    @Override
+    public void onBackPressed() {
+        FirebaseUser user = auth == null ? null : auth.getCurrentUser();
+        String screen = currentScreen == null ? "dashboard" : currentScreen;
+
+        switch (screen) {
+            case "admin_tasks":
+            case "admin_submissions":
+            case "admin_withdrawals":
+            case "admin_provider":
+            case "admin_broadcasts":
+            case "admin_users":
+                showAdminPanel();
+                return;
+
+            case "admin_user_earnings":
+                showAdminUsers();
+                return;
+
+            case "admin_panel":
+            case "tasks":
+            case "wallet":
+            case "activity":
+            case "profile":
+            case "notifications":
+            case "withdrawals":
+            case "rewards":
+                if (user != null && user.isEmailVerified()) {
+                    showDashboard(user);
+                } else {
+                    showExitConfirmation();
+                }
+                return;
+
+            case "dashboard":
+            case "auth":
+            default:
+                showExitConfirmation();
+                return;
+        }
+    }
 
 }
