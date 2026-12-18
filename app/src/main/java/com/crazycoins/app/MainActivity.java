@@ -573,8 +573,8 @@ public class MainActivity extends Activity {
 
     private void openLegalPage(String page) {
         String url = page.equals("privacy")
-            ? "https://crazy-coins.vercel.app/privacy"
-            : "https://crazy-coins.vercel.app/terms";
+            ? "https://crazy-coins.vercel.app/privacy.html"
+            : "https://crazy-coins.vercel.app/terms.html";
         try {
             startActivity(new android.content.Intent(
                 android.content.Intent.ACTION_VIEW,
