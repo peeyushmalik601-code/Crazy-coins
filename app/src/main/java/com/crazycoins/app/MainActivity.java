@@ -63,11 +63,11 @@ public class MainActivity extends Activity {
 
     private int selectedTab = 0;
 
-    private final int BG = Color.rgb(248, 246, 240);
-    private final int CARD = Color.rgb(255, 255, 255);
-    private final int GOLD = Color.rgb(214, 168, 79);
-    private final int WHITE = Color.rgb(41, 41, 41);
-    private final int MUTED = Color.rgb(119, 119, 119);
+    private final int BG = Color.rgb(29, 12, 51);
+    private final int CARD = Color.rgb(64, 45, 83);
+    private final int GOLD = Color.rgb(255, 190, 55);
+    private final int WHITE = Color.rgb(255, 239, 207);
+    private final int MUTED = Color.rgb(205, 185, 220);
 
     private void showStartupSplash() {
     LinearLayout splash = new LinearLayout(this);
@@ -145,11 +145,56 @@ public class MainActivity extends Activity {
         return t;
     }
 
+
+    private android.graphics.drawable.Drawable createAppBackground() {
+        android.graphics.drawable.GradientDrawable base =
+            new android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
+                new int[] {
+                    Color.rgb(17, 9, 39),
+                    Color.rgb(66, 25, 91),
+                    Color.rgb(34, 13, 61)
+                });
+
+        android.graphics.drawable.GradientDrawable circle1 =
+            new android.graphics.drawable.GradientDrawable();
+        circle1.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        circle1.setColor(Color.argb(18, 190, 125, 255));
+        circle1.setStroke(dp(2), Color.argb(45, 208, 164, 255));
+
+        android.graphics.drawable.GradientDrawable circle2 =
+            new android.graphics.drawable.GradientDrawable();
+        circle2.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        circle2.setColor(Color.argb(15, 255, 190, 75));
+        circle2.setStroke(dp(2), Color.argb(40, 255, 211, 125));
+
+        android.graphics.drawable.GradientDrawable glow =
+            new android.graphics.drawable.GradientDrawable();
+        glow.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        glow.setColor(Color.argb(20, 255, 205, 100));
+
+        android.graphics.drawable.LayerDrawable layers =
+            new android.graphics.drawable.LayerDrawable(
+                new android.graphics.drawable.Drawable[] {
+                    base,
+                    new android.graphics.drawable.InsetDrawable(
+                        circle1, -dp(145), dp(105), dp(205), dp(650)),
+                    new android.graphics.drawable.InsetDrawable(
+                        circle2, dp(235), -dp(100), -dp(150), dp(620)),
+                    new android.graphics.drawable.InsetDrawable(
+                        circle1, dp(190), dp(650), -dp(130), -dp(100)),
+                    new android.graphics.drawable.InsetDrawable(
+                        glow, dp(35), dp(280), dp(285), dp(850))
+                });
+
+        return layers;
+    }
+
     private void baseScreen() {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
-        root.setPadding(dp(24), dp(20), dp(24), dp(20));
+        root.setBackground(createAppBackground());
+        root.setPadding(dp(20), dp(12), dp(20), dp(12));
 
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true);
@@ -170,70 +215,84 @@ public class MainActivity extends Activity {
     }
 
     private void addBottomNav(FirebaseUser user) {
-    LinearLayout nav = new LinearLayout(this);
-    nav.setOrientation(LinearLayout.HORIZONTAL);
-    nav.setGravity(Gravity.CENTER);
-    nav.setPadding(dp(7), dp(8), dp(7), dp(8));
-    nav.setBackground(premiumGlassBackground());
-    nav.setElevation(dp(10));
+        LinearLayout nav = new LinearLayout(this);
+        nav.setOrientation(LinearLayout.HORIZONTAL);
+        nav.setGravity(Gravity.CENTER);
+        nav.setPadding(dp(7), dp(9), dp(7), dp(9));
+        nav.setBackground(premiumGlassBackground());
+        nav.setElevation(dp(12));
 
-    String[] icons = {"⌂", "▦", "◈", "◷", "●"};
-    String[] labels = {"Home", "Tasks", "Wallet", "Activity", "Profile"};
+        String[] icons = {"⌂", "▦", "◈", "◷", "●"};
+        String[] labels = {
+            "Home", "Tasks", "Wallet", "Activity", "Profile"
+        };
 
-    for (int i = 0; i < labels.length; i++) {
-        final int tab = i;
-        boolean selected = selectedTab == i;
+        for (int i = 0; i < labels.length; i++) {
+            final int tab = i;
+            boolean selected = selectedTab == i;
 
-        LinearLayout item = new LinearLayout(this);
-        item.setOrientation(LinearLayout.VERTICAL);
-        item.setGravity(Gravity.CENTER);
-        item.setPadding(dp(2), dp(7), dp(2), dp(7));
-        item.setBackground(shape(
-            selected ? Color.rgb(255, 239, 204) : Color.TRANSPARENT, 16
-        ));
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setGravity(Gravity.CENTER);
+            item.setPadding(dp(2), dp(7), dp(2), dp(7));
 
-        TextView icon = text(icons[i], 21,
-            selected ? Color.rgb(157, 108, 28) : Color.rgb(125, 117, 101),
-            true);
-        icon.setGravity(Gravity.CENTER);
-        item.addView(icon);
+            item.setBackground(shape(
+                selected
+                    ? Color.rgb(91, 48, 111)
+                    : Color.TRANSPARENT,
+                16
+            ));
 
-        TextView label = text(labels[i], 10,
-            selected ? Color.rgb(145, 99, 24) : Color.rgb(105, 101, 94),
-            selected);
-        label.setGravity(Gravity.CENTER);
-        label.setPadding(0, dp(2), 0, 0);
-        item.addView(label);
+            TextView icon = text(
+                icons[i], 23,
+                selected
+                    ? Color.rgb(255, 211, 119)
+                    : Color.rgb(205, 185, 220),
+                true
+            );
+            icon.setGravity(Gravity.CENTER);
+            item.addView(icon);
 
-        LinearLayout.LayoutParams params =
-            new LinearLayout.LayoutParams(0, dp(55), 1);
-        params.setMargins(dp(2), 0, dp(2), 0);
-        nav.addView(item, params);
+            TextView label = text(
+                labels[i], 10,
+                selected
+                    ? Color.rgb(255, 218, 139)
+                    : Color.rgb(205, 185, 220),
+                selected
+            );
+            label.setGravity(Gravity.CENTER);
+            label.setPadding(0, dp(3), 0, 0);
+            item.addView(label);
 
-        item.setOnClickListener(v -> {
-            selectedTab = tab;
-            switch (tab) {
-                case 0: showDashboard(user); break;
-                case 1: showTasks(user); break;
-                case 2: showWallet(user); break;
-                case 3: showMySubmissions(user); break;
-                case 4: showProfile(user); break;
-            }
-        });
+            LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(0, dp(59), 1);
+            params.setMargins(dp(2), 0, dp(2), 0);
+            nav.addView(item, params);
+
+            item.setOnClickListener(v -> {
+                selectedTab = tab;
+                switch (tab) {
+                    case 0: showDashboard(user); break;
+                    case 1: showTasks(user); break;
+                    case 2: showWallet(user); break;
+                    case 3: showMySubmissions(user); break;
+                    case 4: showProfile(user); break;
+                }
+            });
+        }
+
+        LinearLayout.LayoutParams navParams =
+            new LinearLayout.LayoutParams(-1, -2);
+        navParams.topMargin = dp(10);
+        navParams.bottomMargin = dp(4);
+        root.addView(nav, navParams);
     }
-
-    LinearLayout.LayoutParams navParams =
-        new LinearLayout.LayoutParams(-1, -2);
-    navParams.topMargin = dp(10);
-    navParams.bottomMargin = dp(4);
-    root.addView(nav, navParams);
-}
 
     private void showTasks(FirebaseUser user) {
         selectedTab = 1;
         baseScreen();
 
-        TextView heading = text("EXPLORE TASKS", 27, Color.rgb(35,43,57), true);
+        TextView heading = text("EXPLORE TASKS", 27, Color.rgb(255, 239, 220), true);
         heading.setPadding(0, dp(18), 0, dp(10));
         content.addView(heading);
 
@@ -283,7 +342,7 @@ public class MainActivity extends Activity {
 
                     TextView taskTitle = text(
                         title == null ? "Untitled task" : title,
-                        19, Color.rgb(35,43,57), true);
+                        19, Color.rgb(255, 239, 220), true);
                     taskCard.addView(taskTitle);
 
                     TextView taskDescription = text(
@@ -509,15 +568,15 @@ public class MainActivity extends Activity {
 
         android.widget.ImageView logo =
             new android.widget.ImageView(this);
-        logo.setImageResource(R.mipmap.ic_launcher);
+        logo.setImageResource(R.drawable.crazy_coins_logo);
         logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams lp =
-            new LinearLayout.LayoutParams(dp(112), dp(112));
+            new LinearLayout.LayoutParams(dp(175), dp(175));
         lp.gravity = Gravity.CENTER;
         lp.bottomMargin = dp(17);
         content.addView(logo,lp);
 
-        TextView title = text("CRAZY COINS",31,Color.rgb(30,40,58),true);
+        TextView title = text("CRAZY COINS",31,Color.rgb(255, 239, 220),true);
         title.setGravity(Gravity.CENTER);
         content.addView(title);
 
@@ -534,13 +593,15 @@ public class MainActivity extends Activity {
         content.addView(card,new LinearLayout.LayoutParams(-1,-2));
 
         TextView heading = text(signupMode ? "Create account" : "Welcome back",
-            27,Color.rgb(30,40,58),true);
+            27,Color.rgb(255, 239, 220),true);
         card.addView(heading);
+        heading.setGravity(Gravity.CENTER);
 
         TextView desc = text(signupMode ? "Create your Crazy Coins account" :
             "Login to your account",15,MUTED,false);
         desc.setPadding(0,dp(7),0,dp(22));
         card.addView(desc);
+        desc.setGravity(Gravity.CENTER);
 
         nameInput = null;
         if (signupMode) {
@@ -567,8 +628,10 @@ public class MainActivity extends Activity {
         });
 
         Button googleButton = button("CONTINUE WITH GOOGLE");
-        googleButton.setTextColor(Color.rgb(35,45,60));
-        googleButton.setBackground(shape(Color.WHITE,12));
+        googleButton.setTextColor(Color.rgb(35, 35, 45));
+        GradientDrawable googleBg = shape(Color.WHITE, 12);
+        googleBg.setStroke(dp(1), Color.rgb(225, 215, 235));
+        googleButton.setBackground(googleBg);
         card.addView(googleButton,buttonParams());
         googleButton.setOnClickListener(v -> signInWithGoogle());
 
@@ -604,13 +667,13 @@ public class MainActivity extends Activity {
     private EditText field(String hint, boolean password) {
         EditText e = new EditText(this);
         e.setSingleLine(true);
-        e.setTextColor(Color.rgb(35,43,57));
-        e.setHintTextColor(Color.rgb(135,135,135));
+        e.setTextColor(Color.rgb(255, 239, 220));
+        e.setHintTextColor(Color.rgb(205, 187, 218));
         e.setHint(hint);
         e.setTextSize(15);
         e.setPadding(dp(15),dp(12),dp(15),dp(12));
-        GradientDrawable bg = shape(Color.WHITE,13);
-        bg.setStroke(dp(1),Color.rgb(225,211,181));
+        GradientDrawable bg = shape(Color.rgb(74, 54, 91), 13);
+        bg.setStroke(dp(1),Color.rgb(190, 157, 205));
         e.setBackground(bg);
 
         if (password) {
@@ -623,7 +686,7 @@ public class MainActivity extends Activity {
 
     private LinearLayout.LayoutParams fieldParams() {
         LinearLayout.LayoutParams p =
-            new LinearLayout.LayoutParams(-1, dp(52));
+            new LinearLayout.LayoutParams(-1, dp(62));
         p.bottomMargin = dp(13);
         return p;
     }
@@ -631,17 +694,27 @@ public class MainActivity extends Activity {
     private Button button(String label) {
         Button b = new Button(this);
         b.setText(label);
-        b.setTextColor(Color.rgb(41, 41, 41));
+        b.setTextColor(Color.rgb(255, 239, 220));
         b.setTextSize(14);
         b.setTypeface(null, Typeface.BOLD);
         b.setAllCaps(false);
-        b.setBackground(shape(GOLD, 12));
+        GradientDrawable buttonBg = new GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[] {
+                Color.rgb(255, 218, 112),
+                Color.rgb(235, 165, 39),
+                Color.rgb(190, 115, 20)
+            });
+        buttonBg.setCornerRadius(dp(12));
+        buttonBg.setStroke(dp(1), Color.rgb(255, 226, 153));
+        b.setBackground(buttonBg);
+        b.setElevation(dp(3));
         return b;
     }
 
     private LinearLayout.LayoutParams buttonParams() {
         LinearLayout.LayoutParams p =
-            new LinearLayout.LayoutParams(-1, dp(54));
+            new LinearLayout.LayoutParams(-1, dp(60));
         p.topMargin = dp(8);
         return p;
     }
@@ -886,13 +959,16 @@ public class MainActivity extends Activity {
         }
 
         // BRAND HEADER
-        TextView logo = text("🪙", 43, Color.rgb(210, 160, 45), true);
-        logo.setGravity(Gravity.CENTER);
-        logo.setPadding(0, dp(12), 0, 0);
-        content.addView(logo);
+        android.widget.ImageView logo = new android.widget.ImageView(this);
+        logo.setImageResource(R.drawable.crazy_coins_logo);
+        logo.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams logoParams =
+            new LinearLayout.LayoutParams(dp(165), dp(165));
+        logoParams.gravity = Gravity.CENTER;
+        content.addView(logo, logoParams);
 
         TextView brand = text("CRAZY COINS", 27,
-            Color.rgb(30, 38, 52), true);
+            Color.rgb(255, 239, 220), true);
         brand.setGravity(Gravity.CENTER);
         brand.setPadding(0, 0, 0, dp(5));
         content.addView(brand);
@@ -912,7 +988,7 @@ public class MainActivity extends Activity {
         welcomeTexts.setOrientation(LinearLayout.VERTICAL);
 
         TextView welcome = text("Welcome, " + username,
-            21, Color.rgb(30, 38, 52), true);
+            21, Color.rgb(255, 239, 220), true);
         welcomeTexts.addView(welcome);
 
         TextView email = text(user.getEmail() == null ? "" : user.getEmail(),
@@ -941,35 +1017,55 @@ public class MainActivity extends Activity {
         // GOLD BALANCE CARD
         LinearLayout balanceCard = new LinearLayout(this);
         balanceCard.setOrientation(LinearLayout.VERTICAL);
-        balanceCard.setPadding(dp(22), dp(21), dp(22), dp(20));
+        balanceCard.setPadding(dp(23), dp(22), dp(23), dp(21));
         balanceCard.setBackground(premiumGoldBackground());
-        balanceCard.setElevation(dp(6));
+        balanceCard.setElevation(dp(7));
 
-        TextView balanceLabel = text("💰  YOUR COIN BALANCE",
-            14, Color.rgb(100, 72, 25), true);
-        balanceCard.addView(balanceLabel);
+        LinearLayout balanceTop = new LinearLayout(this);
+        balanceTop.setOrientation(LinearLayout.HORIZONTAL);
+        balanceTop.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView balance = text("Loading...", 39,
+        TextView balanceLabel = text(
+            "YOUR COIN BALANCE",
+            14, Color.rgb(100, 72, 25), true
+        );
+        balanceTop.addView(balanceLabel,
+            new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView coinDecor = text("🪙", 34,
             Color.WHITE, true);
-        balance.setPadding(0, dp(10), 0, dp(5));
+        coinDecor.setGravity(Gravity.CENTER);
+        balanceTop.addView(coinDecor);
+
+        balanceCard.addView(balanceTop);
+
+        TextView balance = text(
+            "Loading...", 43, Color.WHITE, true
+        );
+        balance.setPadding(0, dp(13), 0, dp(5));
         balanceCard.addView(balance);
 
         TextView balanceInfo = text(
-            "Earn coins by completing tasks  ✨",
-            14, Color.rgb(100, 72, 25), false);
+            "✦  Earn coins by completing tasks",
+            14, Color.rgb(100, 72, 25), false
+        );
+        balanceInfo.setPadding(0, dp(3), 0, dp(5));
         balanceCard.addView(balanceInfo);
 
-        TextView redeem = text("Withdraw / Redeem  →",
-            14, Color.rgb(90, 62, 20), true);
+        TextView redeem = text(
+            "WITHDRAW / REDEEM   →",
+            13, Color.rgb(90, 62, 20), true
+        );
         redeem.setGravity(Gravity.CENTER);
-        redeem.setPadding(dp(14), dp(10), dp(14), dp(10));
+        redeem.setPadding(dp(17), dp(12), dp(17), dp(12));
         redeem.setBackground(premiumGlassBackground());
 
         LinearLayout.LayoutParams redeemParams =
             new LinearLayout.LayoutParams(-2, -2);
-        redeemParams.topMargin = dp(14);
+        redeemParams.topMargin = dp(15);
         redeemParams.gravity = Gravity.RIGHT;
         balanceCard.addView(redeem, redeemParams);
+
         redeem.setOnClickListener(v -> showWallet(user));
 
         LinearLayout.LayoutParams balanceParams =
@@ -995,7 +1091,7 @@ public class MainActivity extends Activity {
 
         // EXPLORE TASKS INTRO
         TextView explore = text("Explore Tasks", 22,
-            Color.rgb(30, 38, 52), true);
+            Color.rgb(255, 239, 220), true);
         explore.setPadding(0, 0, 0, dp(5));
         content.addView(explore);
 
@@ -1008,62 +1104,63 @@ public class MainActivity extends Activity {
         content.addView(taskInfo, infoParams);
 
         // QUICK ACTION GRID
-        String[] actionNames = {
-            "NOTIFICATIONS", "MY SUBMISSIONS",
-            "WALLET HISTORY", "LOG OUT"
-        };
-        String[] actionIcons = {"🔔", "📋", "👛", "🚪"};
+    String[] actionNames = {
+        "NOTIFICATIONS", "MY SUBMISSIONS",
+        "WALLET HISTORY", "LOG OUT"
+    };
 
-        Runnable[] actions = {
-            () -> showNotifications(user),
-            () -> showMySubmissions(user),
-            () -> showWallet(user),
-            () -> showLogoutConfirmation()
-        };
+    String[] actionIcons = {"🔔", "📋", "👛", "🚪"};
 
-        for (int i = 0; i < actionNames.length; i += 2) {
-            LinearLayout actionRow = new LinearLayout(this);
-            actionRow.setOrientation(LinearLayout.HORIZONTAL);
+    Runnable[] actions = {
+        () -> showNotifications(user),
+        () -> showMySubmissions(user),
+        () -> showWallet(user),
+        () -> showLogoutConfirmation()
+    };
 
-            for (int j = i; j < i + 2; j++) {
-                final int index = j;
+    for (int i = 0; i < actionNames.length; i += 2) {
+        LinearLayout actionRow = new LinearLayout(this);
+        actionRow.setOrientation(LinearLayout.HORIZONTAL);
 
-                LinearLayout actionCard = new LinearLayout(this);
-                actionCard.setOrientation(LinearLayout.HORIZONTAL);
-                actionCard.setGravity(Gravity.CENTER_VERTICAL);
-                actionCard.setPadding(dp(11), dp(15), dp(8), dp(15));
-                actionCard.setBackground(premiumGlassBackground());
-                actionCard.setElevation(dp(3));
+        for (int j = i; j < i + 2; j++) {
+            final int index = j;
 
-                TextView icon = text(actionIcons[j], 23,
-                    Color.rgb(180, 130, 35), true);
-                icon.setGravity(Gravity.CENTER);
-                icon.setBackground(premiumGoldBackground());
+            LinearLayout actionCard = new LinearLayout(this);
+            actionCard.setOrientation(LinearLayout.HORIZONTAL);
+            actionCard.setGravity(Gravity.CENTER_VERTICAL);
+            actionCard.setPadding(dp(12), dp(13), dp(9), dp(13));
+            actionCard.setBackground(premiumGlassBackground());
+            actionCard.setElevation(dp(5));
 
-                LinearLayout.LayoutParams iconParams =
-                    new LinearLayout.LayoutParams(dp(43), dp(43));
-                iconParams.rightMargin = dp(9);
-                actionCard.addView(icon, iconParams);
+            TextView icon = text(actionIcons[j], 24,
+                Color.WHITE, true);
+            icon.setGravity(Gravity.CENTER);
+            icon.setBackground(premiumGoldBackground());
 
-                TextView label = text(actionNames[j], 12,
-                    Color.rgb(35, 40, 48), true);
-                actionCard.addView(label,
-                    new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams iconParams =
+                new LinearLayout.LayoutParams(dp(46), dp(46));
+            iconParams.rightMargin = dp(10);
+            actionCard.addView(icon, iconParams);
 
-                LinearLayout.LayoutParams actionParams =
-                    new LinearLayout.LayoutParams(0, dp(82), 1);
-                actionParams.setMargins(
-                    dp(3), dp(3), dp(7), dp(9));
-                actionRow.addView(actionCard, actionParams);
+            TextView label = text(actionNames[j], 12,
+                Color.rgb(255, 239, 220), true);
+            label.setGravity(Gravity.CENTER_VERTICAL);
+            actionCard.addView(label,
+                new LinearLayout.LayoutParams(0, -2, 1));
 
-                actionCard.setOnClickListener(v -> actions[index].run());
-            }
+            LinearLayout.LayoutParams actionParams =
+                new LinearLayout.LayoutParams(0, dp(88), 1);
+            actionParams.setMargins(dp(4), dp(5), dp(4), dp(9));
+            actionRow.addView(actionCard, actionParams);
 
-            content.addView(actionRow,
-                new LinearLayout.LayoutParams(-1, -2));
+            actionCard.setOnClickListener(v -> actions[index].run());
         }
 
-        if (admin) {
+        content.addView(actionRow,
+            new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    if (admin) {
             Button reviewButton = button("ADMIN REVIEW");
             LinearLayout.LayoutParams adminParams = buttonParams();
             adminParams.topMargin = dp(8);
@@ -1090,7 +1187,7 @@ public class MainActivity extends Activity {
 
         // ACTIVE TASKS
         TextView activeHeading = text("Active Tasks", 22,
-            Color.rgb(30, 38, 52), true);
+            Color.rgb(255, 239, 220), true);
         activeHeading.setPadding(0, dp(22), 0, dp(15));
         content.addView(activeHeading);
 
@@ -1138,7 +1235,7 @@ public class MainActivity extends Activity {
                     TextView taskTitle = text(
                         "🔑  " + (title == null
                             ? "Untitled task" : title),
-                        17, Color.rgb(35, 40, 48), true);
+                        17, Color.rgb(255, 239, 220), true);
                     titleRow.addView(taskTitle,
                         new LinearLayout.LayoutParams(0, -2, 1));
 
@@ -1225,9 +1322,13 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable d =
             new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                new int[] { Color.rgb(255,232,170), Color.rgb(245,207,115), Color.rgb(220,174,76) });
-        d.setCornerRadius(dp(24));
-        d.setStroke(dp(1), Color.rgb(255,246,218));
+                new int[] {
+                    Color.rgb(255, 224, 145),
+                    Color.rgb(231, 170, 65),
+                    Color.rgb(178, 112, 35)
+                });
+        d.setCornerRadius(dp(23));
+        d.setStroke(dp(2), Color.rgb(255, 224, 151));
         return d;
     }
 
@@ -1235,12 +1336,15 @@ public class MainActivity extends Activity {
         android.graphics.drawable.GradientDrawable d =
             new android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TL_BR,
-                new int[] { Color.WHITE, Color.rgb(255,250,237) });
-        d.setCornerRadius(dp(21));
-        d.setStroke(dp(1), Color.rgb(238,216,174));
+                new int[] {
+                    Color.rgb(91, 72, 111),
+                    Color.rgb(66, 49, 88),
+                    Color.rgb(48, 34, 69)
+                });
+        d.setCornerRadius(dp(22));
+        d.setStroke(dp(1), Color.rgb(177, 151, 190));
         return d;
     }
-
 
     private void chooseScreenshot(String taskId, String taskTitle, long reward) {
         pendingTaskId = taskId;
@@ -2581,7 +2685,7 @@ private void copyVoucherCode(String code) {
     private void showNotifications(FirebaseUser user) {
         if (user == null) return;
         baseScreen();
-        TextView notificationHeading = text("NOTIFICATION CENTRE", 25, Color.rgb(35,43,57), true);
+        TextView notificationHeading = text("NOTIFICATION CENTRE", 25, Color.rgb(255, 239, 220), true);
         notificationHeading.setPadding(0, dp(18), 0, dp(16));
         content.addView(notificationHeading);
 
@@ -2596,7 +2700,7 @@ private void copyVoucherCode(String code) {
             broadcastCard.setBackground(premiumGlassBackground());
             broadcastCard.setElevation(dp(3));
             broadcastCard.addView(text("SEND MESSAGE TO ALL USERS",
-                16, Color.rgb(35,43,57), true));
+                16, Color.rgb(255, 239, 220), true));
             broadcastCard.addView(text(
                 "Users will see a popup when they open the app.",
                 13, MUTED, false));
@@ -2617,7 +2721,7 @@ private void copyVoucherCode(String code) {
                 .addOnSuccessListener(snapshot -> {
                     content.addView(text(
                         "Pending task submissions: " + snapshot.size(),
-                        15, Color.rgb(35,43,57), true));
+                        15, Color.rgb(255, 239, 220), true));
                     for (com.google.firebase.firestore.DocumentSnapshot d
                             : snapshot.getDocuments()) {
                         content.addView(text(
@@ -2668,7 +2772,7 @@ private void copyVoucherCode(String code) {
                             16, read ? Color.rgb(112,119,132) : Color.rgb(157,113,38), true));
                         card.addView(text(
                             messageText == null ? "" : messageText,
-                            14, Color.rgb(65,73,87), false));
+                            14, Color.rgb(255, 239, 220), false));
 
                         LinearLayout.LayoutParams lp =
                             new LinearLayout.LayoutParams(-1, -2);
